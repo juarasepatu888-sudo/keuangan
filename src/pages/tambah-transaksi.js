@@ -441,6 +441,10 @@ export function renderTambahTransaksiPage(store, params = {}) {
               photoUrl: defaultShoePhoto
             })}
           </div>
+          <div id="receipt-ocr-status" class="hidden text-[11px] rounded-xl px-3 py-2 flex items-center gap-2 border transition-all">
+            <span id="receipt-ocr-icon" class="material-symbols-outlined text-[16px] shrink-0">document_scanner</span>
+            <span id="receipt-ocr-text" class="leading-snug flex-1"></span>
+          </div>
         </div>
 
         <button type="submit" id="btn-submit-trx" class="w-full mt-1 h-14 ${initialType === 'masuk' ? 'glass-primary glass-btn glass-sheen text-primary-btn' : 'glass-rose glass-btn glass-sheen text-primary-btn'} rounded-2xl font-label-md text-base font-bold flex items-center justify-center gap-2">
@@ -861,8 +865,64 @@ export function initTambahTransaksiPage(router, store, params = {}) {
     });
   });
 
+  function setReceiptOcrStatus(message, type = 'info') {
+    const box = document.getElementById('receipt-ocr-status');
+    const iconEl = document.getElementById('receipt-ocr-icon');
+    const textEl = document.getElementById('receipt-ocr-text');
+    if (!box || !textEl) return;
+
+    if (!message) {
+      box.classList.add('hidden');
+      return;
+    }
+
+    box.classList.remove('hidden');
+    textEl.textContent = message;
+    if (type === 'success') {
+      box.className = 'text-[11px] rounded-xl px-3 py-2 flex items-center gap-2 border bg-emerald-950/60 border-emerald-500/40 text-emerald-200 transition-all';
+      if (iconEl) iconEl.textContent = 'check_circle';
+    } else if (type === 'warning') {
+      box.className = 'text-[11px] rounded-xl px-3 py-2 flex items-center gap-2 border bg-amber-950/60 border-amber-500/40 text-amber-200 transition-all';
+      if (iconEl) iconEl.textContent = 'info';
+    } else {
+      box.className = 'text-[11px] rounded-xl px-3 py-2 flex items-center gap-2 border bg-black/30 border-white/15 text-on-surface-variant transition-all';
+      if (iconEl) iconEl.textContent = 'document_scanner';
+    }
+  }
+
+  async function scanReceiptNominal(file) {
+    setReceiptOcrStatus('Membaca nominal dari bukti transaksi...', 'info');
+    try {
+      const { readReceiptNominalFromFile } = await import('../utils/receipt-ocr.js');
+      const result = await readReceiptNominalFromFile(file);
+      if (result && result.amount > 0) {
+        const formatted = formatRupiah(result.amount, '');
+        if (currentType === 'masuk') {
+          const firstPriceInput = document.querySelector('#sale-items-container .sale-item-price');
+          if (firstPriceInput) {
+            firstPriceInput.value = formatted;
+            firstPriceInput.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+        } else {
+          const nomInput = document.getElementById('input-nominal');
+          if (nomInput) {
+            nomInput.value = formatted;
+            nomInput.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+        }
+        setReceiptOcrStatus(`Nominal terbaca otomatis: Rp ${formatted} (mohon periksa kembali).`, 'success');
+        showToast(`Nominal terbaca: Rp ${formatted} — cek kembali sebelum simpan`, 'success', 4500);
+      } else {
+        setReceiptOcrStatus('Nominal tidak terbaca otomatis. Silakan isi manual di kolom harga.', 'warning');
+      }
+    } catch (err) {
+      console.warn('[OCR] Gagal membaca bukti transaksi:', err);
+      setReceiptOcrStatus('Gagal membaca nominal otomatis. Silakan isi manual di kolom harga.', 'warning');
+    }
+  }
+
   // Bind 2 Fitur Kamera: Bukti Transaksi & Foto Sepatu
-  function bindPhotoSlot(groupId, sheetTitle, onSetPhoto) {
+  function bindPhotoSlot(groupId, sheetTitle, onSetPhoto, onFileSelected = null) {
     const groupEl = document.querySelector(`[data-photo-group="${groupId}"]`);
     if (!groupEl) return;
 
@@ -888,6 +948,7 @@ export function initTambahTransaksiPage(router, store, params = {}) {
         if (previewBox) previewBox.classList.add('hidden');
         if (placeholder) placeholder.classList.remove('hidden');
         groupEl.querySelectorAll('.input-photo-file').forEach((inp) => { inp.value = ''; });
+        if (groupId === 'trx-receipt') setReceiptOcrStatus('');
         showToast(`${sheetTitle} dihapus.`, 'info');
       });
     }
@@ -904,6 +965,9 @@ export function initTambahTransaksiPage(router, store, params = {}) {
           if (placeholder) placeholder.classList.add('hidden');
           if (previewBox) previewBox.classList.remove('hidden');
           showToast(`${sheetTitle} berhasil dilampirkan!`, 'success');
+          if (typeof onFileSelected === 'function') {
+            onFileSelected(file);
+          }
         }).catch((err) => {
           console.warn('Gagal memproses foto:', err);
           showToast('Foto gagal diproses. Coba pilih foto lain.', 'error');
@@ -912,7 +976,7 @@ export function initTambahTransaksiPage(router, store, params = {}) {
     });
   }
 
-  bindPhotoSlot('trx-receipt', 'Foto Bukti Transaksi', (val) => { receiptPhotoDataUrl = val; });
+  bindPhotoSlot('trx-receipt', 'Foto Bukti Transaksi', (val) => { receiptPhotoDataUrl = val; }, scanReceiptNominal);
   bindPhotoSlot('trx-shoe', 'Foto Sepatu', (val) => { shoePhotoDataUrl = val; });
 
   const inputNominal = document.getElementById('input-nominal');
