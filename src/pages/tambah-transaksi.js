@@ -3,15 +3,6 @@ import { renderHeader, bindHeaderEvents } from '../components/header.js';
 import { showToast } from '../components/toast.js';
 import { compressImageFile } from '../utils/image.js';
 import { getLocalDateString } from '../utils/date.js';
-import { Html5Qrcode } from 'html5-qrcode';
-import {
-  buildScannerConfig1D,
-  createScanDebouncer,
-  enhanceVideoElement,
-  checkCameraSupport,
-  describeCameraError,
-  playBeep
-} from '../utils/barcode-scanner-config.js';
 
 const KATEGORI_KELUAR = [
   { label: 'BIAYA FO SHP', desc: 'Free Ongkir Shopee', icon: 'local_shipping' },
@@ -29,78 +20,44 @@ function genItemId() { return 'sale-item-' + Date.now() + '-' + Math.floor(Math.
 
 function renderSaleItemCard(item, index, totalItems) {
   const num = index + 1;
-  const priceVal = item.price ? formatRupiah(item.price, '') : '';
   const itemQty = Math.max(1, Number(item.qty) || 1);
-  const subtotalVal = formatRupiah((Number(item.price) || 0) * itemQty, '');
+  const rawTotal = item.totalPrice !== undefined
+    ? Number(item.totalPrice) || 0
+    : (item.isTotalPrice ? (Number(item.price) || 0) : (Number(item.price) || 0) * itemQty);
+  const totalVal = rawTotal > 0 ? formatRupiah(rawTotal, '') : '';
 
   return `
  <div class="sale-item-card glass-card glass-sheen rounded-xl p-2.5 flex flex-col gap-2" data-sale-item-id="${item.id}">
       <div class="flex items-center justify-between border-b border-white/45 pb-1.5">
         <div class="flex items-center gap-1.5">
           <span class="w-5 h-5 rounded-full bg-primary/10 text-primary font-bold text-[11px] flex items-center justify-center">${num}</span>
-          <span class="font-label-md text-[11px] text-primary font-bold uppercase tracking-wider">Sepatu #${num}</span>
- ${item.barcode ? `<span class="font-mono text-[9px] text-on-surface-variant glass-chip px-1 py-0.5 rounded">${item.barcode}</span>` : ''}
+          <span class="font-label-md text-[11px] text-primary font-bold uppercase tracking-wider">Item Penjualan #${num}</span>
         </div>
         ${totalItems > 1 ? `<button type="button" class="btn-remove-sale-item text-rose-600 hover:text-rose-800 text-[10px] font-semibold flex items-center gap-0.5 px-1.5 py-0.5 rounded-md hover:bg-rose-50 active:scale-95 transition-all" data-sale-item-id="${item.id}"><span class="material-symbols-outlined text-[13px]">delete</span><span>Hapus</span></button>` : ''}
       </div>
-      <div class="sale-item-name-row ${item.name ? 'flex' : 'hidden'} items-center gap-1.5 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5" data-sale-item-id="${item.id}">
-        <span class="sale-item-name-label font-label-md text-[11px] font-bold text-emerald-900 truncate">${item.name || ''}</span>
-        ${item.kondisi === 'Minus' ? '<span class="kondisi-badge ml-auto shrink-0 text-[9px] font-bold bg-amber-100 text-amber-800 border border-amber-300 px-1 py-0.2 rounded-full">⚠ Minus</span>' : (item.name ? '<span class="kondisi-badge ml-auto shrink-0 text-[9px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 px-1 py-0.2 rounded-full">✓ Bagus</span>' : '')}
-      </div>
-      <!-- Input Barcode & List Stok Belum Terjual -->
-      <div class="stock-dropdown-wrapper flex flex-col w-full">
-        <div class="flex items-center gap-1.5">
-          <div class="relative flex-1">
-            <span class="absolute left-2.5 top-2 text-on-surface-variant pointer-events-none"><span class="material-symbols-outlined text-[14px]">qr_code</span></span>
-            <input 
-              type="text" 
- class="sale-item-barcode w-full pl-8 pr-7 py-1.5 rounded-lg glass-input text-on-surface font-mono text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-on-tertiary-container transition-all" 
-              placeholder="Scan / ketik / pilih dari stok..." 
-              value="${item.barcode || ''}" 
-              data-sale-item-id="${item.id}"
-              autocomplete="off"
-            />
-            <button 
-              type="button" 
-              class="btn-toggle-stock-dropdown absolute right-1.5 top-1.5 text-on-surface-variant hover:text-primary transition-all p-0.5 rounded active:scale-95" 
-              data-sale-item-id="${item.id}" 
-              title="Tampilkan daftar sepatu di stok yang belum terjual"
-            >
-              <span class="material-symbols-outlined text-[16px] pointer-events-none">arrow_drop_down</span>
-            </button>
-          </div>
-          <button 
-            type="button" 
- class="btn-sale-item-camera px-2.5 py-1.5 rounded-lg glass-primary glass-btn text-primary-btn font-label-md text-[11px] font-bold flex items-center gap-1 shrink-0" 
-            data-sale-item-id="${item.id}"
-            title="Scan Barcode via Kamera HP"
-          >
-            <span class="material-symbols-outlined text-[14px]">photo_camera</span>
-            <span>Scan</span>
-          </button>
-        </div>
 
-        <!-- LIST SEPATU DI STOK (IN-FLOW EXPANDABLE, BEBAS TUMPANG TINDIH) -->
-        <div 
- class="stock-dropdown-popup hidden w-full mt-1.5 max-h-60 overflow-y-auto glass-sheet rounded-xl p-1.5 flex flex-col gap-0.5 transition-all border border-white/30" 
+      <!-- Keterangan / Nama Barang (Opsional) -->
+      <div class="flex flex-col gap-1">
+        <div class="flex items-center justify-between">
+          <label class="font-label-sm text-[10px] text-on-surface-variant font-semibold">Nama Barang / Keterangan</label>
+          <span class="text-[9px] text-on-surface-variant/70">Opsional</span>
+        </div>
+        <input 
+          type="text" 
+          class="sale-item-name w-full px-3 py-2 rounded-lg glass-input text-on-surface font-body-md text-xs focus:outline-none focus:ring-2 focus:ring-on-tertiary-container transition-all" 
+          placeholder="Contoh: Boots Hitam / Sepatu Campur (boleh kosong)..." 
+          value="${item.name || ''}" 
           data-sale-item-id="${item.id}"
-        >
-        </div>
+        />
       </div>
 
-      <!-- Warning Barcode Dobel di Daftar Sepatu Terjual -->
-      <div class="sale-item-barcode-warning hidden text-[11px] font-medium text-rose-700 bg-rose-50 border border-rose-300 rounded-lg p-2 flex items-start gap-1.5 shadow-xs transition-all" data-sale-item-id="${item.id}">
-        <span class="material-symbols-outlined text-rose-600 text-sm leading-none shrink-0 mt-0.5">warning</span>
-        <div class="sale-item-warning-text leading-snug flex-1"></div>
-      </div>
-
-      <!-- Qty Stepper & Harga Jual Satuan (2 Card Berdampingan Simetris) -->
+      <!-- Jumlah Pasang & Total Harga Bayar (2 Card Berdampingan Simetris) -->
       <div class="grid grid-cols-2 gap-2 items-stretch mt-0.5">
-        <!-- Kolom Qty -->
+        <!-- Kolom Jumlah Pasang -->
         <div class="flex flex-col justify-between glass-panel p-2 rounded-xl border border-white/10">
           <label class="font-label-sm text-[10px] text-on-surface font-semibold flex items-center gap-1">
             <span class="material-symbols-outlined text-[12px] text-primary">tag</span>
-            <span>Jumlah (Qty)</span>
+            <span>Jumlah Pasang</span>
           </label>
           <div class="flex items-center justify-between gap-1 mt-1.5 bg-black/25 p-1 rounded-lg border border-white/5 h-8">
             <button type="button" class="btn-sale-qty-minus w-6 h-6 rounded-md glass-chip-btn text-on-surface font-bold text-sm flex items-center justify-center active:scale-90 transition-all select-none" data-sale-item-id="${item.id}" title="Kurangi 1">−</button>
@@ -113,11 +70,11 @@ function renderSaleItemCard(item, index, totalItems) {
           </div>
         </div>
 
-        <!-- Kolom Harga Jual -->
+        <!-- Kolom Total Harga Bayar -->
         <div class="flex flex-col justify-between glass-panel p-2 rounded-xl border border-white/10">
           <label class="font-label-sm text-[10px] text-on-surface font-semibold flex items-center gap-1">
-            <span class="material-symbols-outlined text-[12px] text-primary">sell</span>
-            <span>Harga Satuan</span>
+            <span class="material-symbols-outlined text-[12px] text-primary">payments</span>
+            <span>Total Harga Bayar</span>
           </label>
           <div class="relative mt-1.5 flex items-center bg-black/25 px-2 rounded-lg border border-white/5 h-8 focus-within:border-primary/50 focus-within:ring-1 focus-within:ring-primary/40 transition-all">
             <span class="text-[10px] text-on-surface-variant font-bold select-none mr-1">Rp</span>
@@ -125,7 +82,7 @@ function renderSaleItemCard(item, index, totalItems) {
               type="text" 
               class="sale-item-price w-full bg-transparent text-on-surface font-bold text-xs font-tabular focus:outline-none" 
               placeholder="0" 
-              value="${priceVal}" 
+              value="${totalVal}" 
               inputmode="numeric" 
               data-sale-item-id="${item.id}" 
             />
@@ -133,11 +90,11 @@ function renderSaleItemCard(item, index, totalItems) {
         </div>
       </div>
 
-      <!-- Subtotal Item -->
+      <!-- Ringkasan Baris -->
       <div class="sale-item-subtotal-row flex items-center justify-between text-[11px] px-2 py-1 rounded-lg bg-black/20 border border-white/5" data-sale-item-id="${item.id}">
-        <span class="text-[10px] text-on-surface-variant">Subtotal (<span class="sale-item-subtotal-qty font-bold text-on-surface">${itemQty}</span> pasang):</span>
+        <span class="text-[10px] text-on-surface-variant">Jumlah: <span class="sale-item-subtotal-qty font-bold text-on-surface">${itemQty}</span> pasang</span>
         <span class="sale-item-subtotal-val font-bold font-tabular text-primary text-xs">
-          Rp ${subtotalVal}
+          Rp ${formatRupiah(rawTotal, '')}
         </span>
       </div>
     </div>
@@ -151,34 +108,45 @@ export function renderTambahTransaksiPage(store, params = {}) {
 
   let initialItems = [];
   if (isEdit && existingTrx && existingTrx.items && existingTrx.items.length > 0) {
-    initialItems = existingTrx.items.map((it) => ({ 
-      id: genItemId(), 
-      barcode: it.barcode || '', 
-      name: it.name || '', 
-      kondisi: it.kondisi || 'Bagus', 
-      price: it.price || 0, 
-      qty: Number(it.qty) || 1,
-      photo: it.photo || null 
-    }));
+    initialItems = existingTrx.items.map((it) => {
+      const q = Number(it.qty) || 1;
+      const tot = it.isTotalPrice && it.totalPrice !== undefined
+        ? Number(it.totalPrice) || 0
+        : (Number(it.price) || 0) * q;
+      return {
+        id: genItemId(),
+        name: it.name || '',
+        kondisi: it.kondisi || 'Bagus',
+        totalPrice: tot,
+        price: Number(it.price) || 0,
+        qty: q,
+        isTotalPrice: true
+      };
+    });
     if (params && params.autoAddNewItem) {
-      initialItems.push({ id: genItemId(), barcode: '', name: '', kondisi: 'Bagus', price: 0, qty: 1, photo: null });
+      initialItems.push({ id: genItemId(), name: '', kondisi: 'Bagus', totalPrice: 0, price: 0, qty: 1, isTotalPrice: true });
     }
   } else if (isEdit && existingTrx) {
-    initialItems = [{ 
-      id: genItemId(), 
-      barcode: existingTrx.barcode || '', 
-      name: existingTrx.productName || '', 
-      kondisi: existingTrx.kondisi || 'Bagus', 
-      price: existingTrx.amount || 0, 
-      qty: Number(existingTrx.itemCount) || 1,
-      photo: existingTrx.photo || null 
+    const q = Number(existingTrx.itemCount) || 1;
+    const tot = Number(existingTrx.amount) || 0;
+    initialItems = [{
+      id: genItemId(),
+      name: existingTrx.productName || '',
+      kondisi: existingTrx.kondisi || 'Bagus',
+      totalPrice: tot,
+      price: tot,
+      qty: q,
+      isTotalPrice: true
     }];
     if (params && params.autoAddNewItem) {
-      initialItems.push({ id: genItemId(), barcode: '', name: '', kondisi: 'Bagus', price: 0, qty: 1, photo: null });
+      initialItems.push({ id: genItemId(), name: '', kondisi: 'Bagus', totalPrice: 0, price: 0, qty: 1, isTotalPrice: true });
     }
   } else {
-    initialItems = [{ id: genItemId(), barcode: '', name: '', kondisi: 'Bagus', price: 0, qty: 1, photo: null }];
+    initialItems = [{ id: genItemId(), name: '', kondisi: 'Bagus', totalPrice: 0, price: 0, qty: 1, isTotalPrice: true }];
   }
+
+  const stockReport = store.getRealtimeStockReport ? store.getRealtimeStockReport({ excludeTrxId: isEdit ? params.editId : null }) : { summary: {} };
+  const globalSisaPasang = Number(stockReport.summary?.totalSisaPasang) || 0;
 
   const defaultBuyer = existingTrx ? (existingTrx.buyer || '') : '';
   const defaultOngkir = existingTrx ? (existingTrx.ongkir || 'FO') : 'FO';
@@ -192,7 +160,7 @@ export function renderTambahTransaksiPage(store, params = {}) {
   const supplies = store.getSupplies ? store.getSupplies() : [];
   const belanjaFakturList = store.getBelanjaSepatuFakturList ? store.getBelanjaSepatuFakturList() : [];
   const totalInitialQty = initialItems.reduce((s, it) => s + (Number(it.qty) || 1), 0);
-  const totalItemsPrice = initialItems.reduce((s, it) => s + ((Number(it.price) || 0) * (Number(it.qty) || 1)), 0);
+  const totalItemsPrice = initialItems.reduce((s, it) => s + (Number(it.totalPrice) || 0), 0);
 
   return `
     <div class="page-fade-in flex-1 flex flex-col w-full bg-surface pb-16">
@@ -245,9 +213,16 @@ export function renderTambahTransaksiPage(store, params = {}) {
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-1.5">
                 <span class="material-symbols-outlined text-primary text-[20px]">shopping_cart</span>
-                <span class="font-label-md text-xs text-primary font-bold uppercase tracking-wider">Daftar Sepatu Terjual</span>
+                <span class="font-label-md text-xs text-primary font-bold uppercase tracking-wider">Penjualan Sepatu</span>
               </div>
-              <span id="sale-item-count-badge" class="font-label-sm text-[10px] bg-primary/10 text-primary border border-primary/20 px-2 py-0.5 rounded-full font-bold">${totalInitialQty} pasang</span>
+              <div class="flex items-center gap-1.5">
+                <span class="font-label-sm text-[10px] bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full font-semibold">Stok Toko: ${globalSisaPasang} psg</span>
+                <span id="sale-item-count-badge" class="font-label-sm text-[10px] bg-primary/10 text-primary border border-primary/20 px-2 py-0.5 rounded-full font-bold">${totalInitialQty} pasang</span>
+              </div>
+            </div>
+            <div id="sale-stock-warning" class="hidden text-[11px] font-medium text-amber-200 bg-amber-950/60 border border-amber-500/40 rounded-lg p-2 flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-amber-400 text-sm shrink-0">info</span>
+              <span id="sale-stock-warning-text" class="leading-snug"></span>
             </div>
             <div id="sale-items-container" class="flex flex-col gap-3">
               ${initialItems.map((item, idx) => renderSaleItemCard(item, idx, initialItems.length)).join('')}
@@ -424,101 +399,6 @@ export function renderTambahTransaksiPage(store, params = {}) {
           <span id="btn-submit-text">${isEdit ? 'Simpan Perubahan' : (initialType === 'masuk' ? 'Simpan Kas Masuk' : 'Simpan Kas Keluar')}</span>
         </button>
       </form>
-
-      <!-- Fullscreen Barcode Camera Scanner Modal -->
-      <div id="barcode-scanner-modal" class="hidden fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex flex-col items-center justify-start p-3 pt-safe">
-        <!-- Top Bar -->
-        <div class="w-full max-w-[400px] flex items-center justify-between text-white pt-3 px-2 shrink-0">
-          <div class="flex items-center gap-2">
-            <span class="material-symbols-outlined text-emerald-300 text-2xl">qr_code_scanner</span>
-            <div>
-              <h3 class="font-headline-sm text-base font-bold">Scan Barcode Sepatu Terjual</h3>
-              <p class="text-[11px] text-white/70">Code 128 / Code 39 / EAN / QR</p>
-            </div>
-          </div>
-          <div class="flex items-center gap-2">
-            <button type="button" id="btn-scanner-torch"
-              class="p-2 rounded-full bg-white/15 hover:bg-white/25 text-white active:scale-95 transition-all"
-              title="Nyalakan lampu kilat">
-              <span class="material-symbols-outlined text-xl">flashlight_on</span>
-            </button>
-            <button type="button" id="btn-close-scanner" class="p-2 rounded-full bg-white/20 hover:bg-white/30 text-white active:scale-95">
-              <span class="material-symbols-outlined text-2xl">close</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Viewfinder dengan fokus optimal untuk barcode -->
-        <div class="w-full max-w-[460px] flex flex-col items-center pt-4 shrink-0">
-          <!-- Container Camera Preview -->
-          <div class="relative isolate w-full h-56 sm:h-64 rounded-3xl overflow-hidden border-3 border-emerald-400 shadow-2xl bg-black" style="box-shadow: 0 0 30px rgba(52, 211, 153, 0.3);">
-            <div id="qr-reader" class="w-full h-full"></div>
-            
-            <!-- Overlay: Sudut bidik + Garis panduan -->
-            <div class="absolute inset-0 z-10 pointer-events-none flex items-center justify-center">
-              <!-- Sudut keempat penjuru (corner brackets) -->
-              <div class="absolute left-3 top-3 w-8 h-8 border-l-4 border-t-4 border-emerald-300 rounded-tl-lg opacity-80"></div>
-              <div class="absolute right-3 top-3 w-8 h-8 border-r-4 border-t-4 border-emerald-300 rounded-tr-lg opacity-80"></div>
-              <div class="absolute left-3 bottom-3 w-8 h-8 border-l-4 border-b-4 border-emerald-300 rounded-bl-lg opacity-80"></div>
-              <div class="absolute right-3 bottom-3 w-8 h-8 border-r-4 border-b-4 border-emerald-300 rounded-br-lg opacity-80"></div>
-              
-              <!-- Garis horizontal center dengan animasi scanning -->
-              <div class="absolute inset-x-8 top-1/2 h-1 bg-gradient-to-r from-transparent via-emerald-400 to-transparent shadow-lg shadow-emerald-500/50" style="transform: translateY(-50%); animation: scan 2s ease-in-out infinite;"></div>
-              
-              <!-- Garis vertikal center (subtle) -->
-              <div class="absolute inset-y-8 left-1/2 w-0.5 bg-gradient-to-b from-transparent via-emerald-400/30 to-transparent opacity-50" style="transform: translateX(-50%);"></div>
-              
-              <!-- Area terang di tengah untuk fokus -->
-              <div class="absolute top-1/2 left-1/2 w-48 h-20 -translate-x-1/2 -translate-y-1/2 border-2 border-dashed border-emerald-300/40 rounded-lg opacity-50"></div>
-            </div>
-            
-            <!-- Vignette (tepi gelap) untuk fokus ke tengah -->
-            <div class="absolute inset-0 z-5 pointer-events-none bg-gradient-to-r from-black/30 via-transparent to-black/30"></div>
-          </div>
-          
-          <!-- Panduan teks dinamis -->
-          <div class="mt-4 text-center">
-            <p id="scanner-hint" class="text-sm text-white/90 font-medium leading-snug px-4">
-              🔍 Arahkan barcode ke tengah kotak
-            </p>
-            <p class="text-xs text-white/60 mt-2 px-4">
-              Jarak ideal: 15-20cm • Cahaya cukup • Posisi datar
-            </p>
-          </div>
-
-          <!-- Status / panduan dinamis -->
-          <p id="scanner-hint" class="text-xs text-white/90 text-center mt-2.5 px-5 leading-snug font-medium">
-            Geser barcode ke dalam kotak sampai terkunci
-          </p>
-
-          <!-- Tombol coba lagi (hanya muncul saat error) -->
-          <button type="button" id="btn-scanner-retry"
-            class="hidden mt-2.5 px-4 py-2 rounded-full bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs font-bold active:scale-95">
-            Coba Lagi
-          </button>
-
-          <!-- Barcode terakhir terbaca -->
-          <div id="scanner-last-read" class="hidden mt-2 px-3 py-1.5 rounded-full glass-chip text-[11px] text-white font-mono"></div>
-        </div>
-
-        <!-- Bottom Controls -->
-        <div class="w-full max-w-[420px] mt-auto pt-4 pb-4 flex flex-col items-center gap-2.5 shrink-0">
-          <div class="flex items-center gap-2 flex-wrap justify-center">
-            <button type="button" id="btn-scanner-switch-cam"
-              class="px-3.5 py-2 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-semibold active:scale-95 flex items-center gap-1">
-              <span class="material-symbols-outlined text-[15px]">cameraswitch</span>
-              Ganti Kamera
-            </button>
-            <button type="button" id="btn-scanner-zoom"
-              class="px-3.5 py-2 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-semibold active:scale-95 flex items-center gap-1">
-              <span class="material-symbols-outlined text-[15px]">zoom_in</span>
-              <span>Zoom</span>
-            </button>
-          </div>
-          <p class="text-[10px] text-white/50 text-center">Tips: gunakan cahaya terang, posisi datar, dan jarak 15-20 cm</p>
-          <button type="button" id="btn-cancel-scanner" class="px-5 py-2.5 rounded-full bg-rose-600/90 text-white text-xs font-bold active:scale-95">Tutup Kamera</button>
-        </div>
-      </div>
     </div>
   `;
 }
@@ -531,15 +411,8 @@ export function initTambahTransaksiPage(router, store, params = {}) {
   let currentType = existingTrx ? existingTrx.type : (params.type === 'keluar' ? 'keluar' : 'masuk');
   let selectedKategoriKeluar = (existingTrx && existingTrx.category) || KATEGORI_KELUAR[0].label;
   let keluarPhotoDataUrl = (existingTrx && existingTrx.photo) || null;
-  let html5Scanner = null;
-  let activeScanItemId = null;
-  // State scanner tambahan untuk pengalaman barcode 1D responsif
-  let scannerZoom = 1;
-  let torchOn = false;
-  let useFrontCamera = false;
-  let scannerStartedOnce = false;
-  let isProcessingScan = false;
-  const scanDebouncer = createScanDebouncer(1500);
+  const stockReportInit = store.getRealtimeStockReport ? store.getRealtimeStockReport({ excludeTrxId: isEditMode ? editId : null }) : { summary: {} };
+  const globalSisaPasang = Number(stockReportInit.summary?.totalSisaPasang) || 0;
 
   // Baca item kartu yang sudah ada di DOM agar ID 100% cocok dengan elemen HTML
   let saleItems = [];
@@ -547,42 +420,51 @@ export function initTambahTransaksiPage(router, store, params = {}) {
   if (initialCards && initialCards.length > 0) {
     saleItems = Array.from(initialCards).map((card) => {
       const id = card.getAttribute('data-sale-item-id');
-      const bcInput = card.querySelector('.sale-item-barcode');
+      const nameInput = card.querySelector('.sale-item-name');
       const priceInput = card.querySelector('.sale-item-price');
       const qtyInput = card.querySelector('.sale-item-qty');
-      const nameLabel = card.querySelector('.sale-item-name-label');
+      const totalVal = parseRupiah(priceInput ? priceInput.value : '0');
+      const qtyVal = Math.max(1, parseInt(qtyInput ? qtyInput.value : '1', 10) || 1);
       return {
-        id: id,
-        barcode: (bcInput ? bcInput.value.trim() : ''),
-        name: (nameLabel ? nameLabel.textContent.trim() : ''),
+        id,
+        name: nameInput ? nameInput.value.trim() : '',
         kondisi: 'Bagus',
-        price: parseRupiah(priceInput ? priceInput.value : '0'),
-        qty: Math.max(1, parseInt(qtyInput ? qtyInput.value : '1', 10) || 1),
-        photo: null
+        totalPrice: totalVal,
+        price: qtyVal > 0 ? Math.round(totalVal / qtyVal) : totalVal,
+        qty: qtyVal,
+        isTotalPrice: true
       };
     });
   } else if (isEditMode && existingTrx && existingTrx.items && existingTrx.items.length > 0) {
-    saleItems = existingTrx.items.map((it) => ({ 
-      id: genItemId(), 
-      barcode: it.barcode || '', 
-      name: it.name || '', 
-      kondisi: it.kondisi || 'Bagus', 
-      price: it.price || 0, 
-      qty: Number(it.qty) || 1, 
-      photo: it.photo || null 
-    }));
+    saleItems = existingTrx.items.map((it) => {
+      const q = Number(it.qty) || 1;
+      const tot = it.isTotalPrice && it.totalPrice !== undefined
+        ? Number(it.totalPrice) || 0
+        : (Number(it.price) || 0) * q;
+      return {
+        id: genItemId(),
+        name: it.name || '',
+        kondisi: it.kondisi || 'Bagus',
+        totalPrice: tot,
+        price: Number(it.price) || 0,
+        qty: q,
+        isTotalPrice: true
+      };
+    });
   } else if (isEditMode && existingTrx) {
-    saleItems = [{ 
-      id: genItemId(), 
-      barcode: existingTrx.barcode || '', 
-      name: existingTrx.productName || '', 
-      kondisi: existingTrx.kondisi || 'Bagus', 
-      price: existingTrx.amount || 0, 
-      qty: Number(existingTrx.itemCount) || 1, 
-      photo: existingTrx.photo || null 
+    const q = Number(existingTrx.itemCount) || 1;
+    const tot = Number(existingTrx.amount) || 0;
+    saleItems = [{
+      id: genItemId(),
+      name: existingTrx.productName || '',
+      kondisi: existingTrx.kondisi || 'Bagus',
+      totalPrice: tot,
+      price: tot,
+      qty: q,
+      isTotalPrice: true
     }];
   } else {
-    saleItems = [{ id: genItemId(), barcode: '', name: '', kondisi: 'Bagus', price: 0, qty: 1, photo: null }];
+    saleItems = [{ id: genItemId(), name: '', kondisi: 'Bagus', totalPrice: 0, price: 0, qty: 1, isTotalPrice: true }];
   }
 
   const btnMasuk = document.getElementById('btn-switch-masuk');
@@ -639,15 +521,13 @@ export function initTambahTransaksiPage(router, store, params = {}) {
 
     cards.forEach((card, idx) => {
       const id = card.getAttribute('data-sale-item-id');
-      const bcInput = card.querySelector('.sale-item-barcode');
+      const nameInput = card.querySelector('.sale-item-name');
       const priceInput = card.querySelector('.sale-item-price');
       const qtyInput = card.querySelector('.sale-item-qty');
-      const nameLabel = card.querySelector('.sale-item-name-label');
 
-      const barcode = bcInput ? bcInput.value.trim() : '';
-      const price = parseRupiah(priceInput ? priceInput.value : '0');
+      const name = nameInput ? nameInput.value.trim() : '';
+      const totalPrice = parseRupiah(priceInput ? priceInput.value : '0');
       const qty = Math.max(1, parseInt(qtyInput ? qtyInput.value : '1', 10) || 1);
-      const name = nameLabel ? nameLabel.textContent.trim() : '';
 
       let item = saleItems.find((it) => it.id === id);
       if (!item) {
@@ -655,26 +535,23 @@ export function initTambahTransaksiPage(router, store, params = {}) {
           saleItems[idx].id = id;
           item = saleItems[idx];
         } else {
-          item = { id, barcode: '', name: '', kondisi: 'Bagus', price: 0, qty: 1, photo: null };
+          item = { id, name: '', kondisi: 'Bagus', totalPrice: 0, price: 0, qty: 1, isTotalPrice: true };
           saleItems.push(item);
         }
       }
       if (item) {
-        item.barcode = barcode;
-        item.price = price;
+        item.name = name;
+        item.totalPrice = totalPrice;
+        item.price = qty > 0 ? Math.round(totalPrice / qty) : totalPrice;
         item.qty = qty;
-        if (name) item.name = name;
-        else if (barcode && !item.name) {
-          const prod = store.getProductByBarcode(barcode);
-          if (prod && prod.name) item.name = prod.name;
-        }
+        item.isTotalPrice = true;
       }
     });
   }
 
   function recalcTotal() {
     syncSaleItemsFromDOM();
-    const total = saleItems.reduce((s, it) => s + ((Number(it.price) || 0) * (Number(it.qty) || 1)), 0);
+    const total = saleItems.reduce((s, it) => s + (Number(it.totalPrice) || 0), 0);
     const totalQty = saleItems.reduce((s, it) => s + (Number(it.qty) || 1), 0);
     const totalEl = document.getElementById('sale-total-amount');
     const countEl = document.getElementById('sale-total-count');
@@ -683,7 +560,19 @@ export function initTambahTransaksiPage(router, store, params = {}) {
     if (countEl) countEl.textContent = '(' + totalQty + ' pasang)';
     if (badgeEl) badgeEl.textContent = totalQty + ' pasang';
 
-    // Update subtotal untuk tiap kartu
+    // Peringatan ringan bila jumlah jual melebihi sisa stok global saat ini
+    const warnEl = document.getElementById('sale-stock-warning');
+    const warnTextEl = document.getElementById('sale-stock-warning-text');
+    if (warnEl && warnTextEl) {
+      if (globalSisaPasang > 0 && totalQty > globalSisaPasang) {
+        warnTextEl.textContent = `Jumlah input (${totalQty} psg) melebihi sisa stok toko saat ini (${globalSisaPasang} psg).`;
+        warnEl.classList.remove('hidden');
+      } else {
+        warnEl.classList.add('hidden');
+      }
+    }
+
+    // Update ringkasan untuk tiap kartu
     saleItems.forEach((it) => {
       const card = document.querySelector(`.sale-item-card[data-sale-item-id="${it.id}"]`);
       if (card) {
@@ -691,15 +580,15 @@ export function initTambahTransaksiPage(router, store, params = {}) {
         const subtotalValEl = card.querySelector('.sale-item-subtotal-val');
         const q = Number(it.qty) || 1;
         if (subtotalQtyEl) subtotalQtyEl.textContent = q;
-        if (subtotalValEl) subtotalValEl.textContent = 'Rp ' + formatRupiah((Number(it.price) || 0) * q, '');
+        if (subtotalValEl) subtotalValEl.textContent = 'Rp ' + formatRupiah(Number(it.totalPrice) || 0, '');
       }
     });
 
-    // Tombol + Tambah Sepatu Lagi hanya muncul di bawah setelah transaksi pertama selesai
+    // Tombol + Tambah Item Lain muncul setelah item pertama memiliki nominal atau keterangan
     const addMoreBtn = document.getElementById('btn-add-sale-item');
     if (addMoreBtn) {
       const firstItem = saleItems[0];
-      const isFirstItemDone = Boolean(firstItem && (Number(firstItem.price) > 0 || (firstItem.name && firstItem.name.trim().length > 0) || (firstItem.barcode && firstItem.barcode.trim().length > 0)));
+      const isFirstItemDone = Boolean(firstItem && (Number(firstItem.totalPrice) > 0 || (firstItem.name && firstItem.name.trim().length > 0)));
       if (isFirstItemDone) {
         addMoreBtn.classList.remove('hidden');
         addMoreBtn.classList.add('flex');
@@ -718,358 +607,18 @@ export function initTambahTransaksiPage(router, store, params = {}) {
     recalcTotal();
   }
 
-  function findSaleBarcodeConflict(barcode, currentItemId) {
-    if (!barcode || !barcode.trim() || barcode.trim().length < 2) return null;
-    const clean = barcode.trim().toUpperCase();
-
-    // 1. Cek apakah barcode ini ada di stok barang yang tersedia
-    const stockReport = store.getRealtimeStockReport({ excludeTrxId: isEditMode ? editId : null });
-    const allReportItems = stockReport.items || [];
-    const stockItem = allReportItems.find((item) => {
-      if (item.hasRealBarcode && item.barcode) {
-        return item.barcode.toString().trim().toUpperCase() === clean;
-      }
-      return false;
-    });
-
-    if (!stockItem) {
-      const prod = store.getProductByBarcode(clean);
-      if (!prod) {
-        return {
-          type: 'not_found',
-          conflictBarcode: clean,
-          message: `Barang dengan barcode "${clean}" tidak ditemukan di database stok.`
-        };
-      }
-    } else {
-      if (stockItem.sisaStock <= 0) {
-        const soldTrx = store.findSoldTransactionByBarcode(clean, isEditMode ? editId : null);
-        const buyerInfo = soldTrx && soldTrx.buyer ? `ke ${soldTrx.buyer}` : '';
-        const notaInfo = soldTrx && soldTrx.nota ? `pada ${soldTrx.nota}` : 'di transaksi sebelumnya';
-        return {
-          type: 'out_of_stock',
-          conflictBarcode: clean,
-          message: `❌ Sepatu dengan barcode "${clean}" SUDAH HABIS TERJUAL ${notaInfo} ${buyerInfo}! (Sisa stok: 0).`
-        };
-      }
-
-      // Hitung akumulasi total pasang barcode ini di SELURUH baris form penjualan
-      syncSaleItemsFromDOM();
-      let totalQtyUsedInForm = 0;
-      saleItems.forEach((it) => {
-        if (it.barcode && it.barcode.trim().toUpperCase() === clean) {
-          const q = Math.max(1, Number(it.qty) || 1);
-          totalQtyUsedInForm += q;
-        }
-      });
-
-      if (totalQtyUsedInForm > stockItem.sisaStock) {
-        return {
-          type: 'exceed_stock',
-          conflictBarcode: clean,
-          message: `❌ Total pesanan barcode "${clean}" (${totalQtyUsedInForm} pasang) melebihi sisa stok yang ada (${stockItem.sisaStock} pasang)!`
-        };
-      }
-    }
-
-    return null;
-  }
-
-  function validateSaleBarcodeField(itemId, code) {
-    const cardEl = document.querySelector(`.sale-item-card[data-sale-item-id="${itemId}"]`);
-    if (!cardEl) return true;
-    const inputBarcode = cardEl.querySelector('.sale-item-barcode');
-    const warningBox = cardEl.querySelector('.sale-item-barcode-warning');
-    const warningText = warningBox ? warningBox.querySelector('.sale-item-warning-text') : null;
-
-    if (!code || code.trim().length < 2) {
-      if (warningBox) warningBox.classList.add('hidden');
-      if (inputBarcode) {
-        inputBarcode.classList.remove('border-rose-500', 'bg-rose-50/50', 'text-rose-900', 'ring-2', 'ring-rose-400');
-        inputBarcode.classList.add('border-surface-container-high');
-      }
-      return true;
-    }
-
-    const conflict = findSaleBarcodeConflict(code, itemId);
-    if (conflict) {
-      if (warningText) warningText.textContent = conflict.message;
-      else if (warningBox) warningBox.textContent = conflict.message;
-      if (warningBox) warningBox.classList.remove('hidden');
-      if (inputBarcode) {
-        inputBarcode.classList.add('border-rose-500', 'bg-rose-50/50', 'text-rose-900', 'ring-2', 'ring-rose-400');
-        inputBarcode.classList.remove('border-surface-container-high');
-      }
-      return false;
-    } else {
-      if (warningBox) warningBox.classList.add('hidden');
-      if (inputBarcode) {
-        inputBarcode.classList.remove('border-rose-500', 'bg-rose-50/50', 'text-rose-900', 'ring-2', 'ring-rose-400');
-        inputBarcode.classList.add('border-surface-container-high');
-      }
-      return true;
-    }
-  }
-
-  function lookupBarcodeForItem(itemId, barcode) {
-    let item = saleItems.find((it) => it.id === itemId);
-    if (!item && saleItems.length === 1) {
-      saleItems[0].id = itemId;
-      item = saleItems[0];
-    }
-    if (!item) return;
-
-    if (!barcode) {
-      item.barcode = ''; item.name = ''; item.kondisi = 'Bagus'; item.price = 0; item.photo = null;
-      syncItemNameRow(itemId, item); recalcTotal(); return;
-    }
-
-    // Jika terjadi konflik duplikat, jangan proses auto-fill produk
-    const conflict = findSaleBarcodeConflict(barcode, itemId);
-    if (conflict) {
-      item.barcode = barcode.trim();
-      return;
-    }
-
-    const prod = store.getProductByBarcode(barcode);
-    if (prod) {
-      item.barcode = barcode; 
-      item.name = prod.name || ''; 
-      item.kondisi = prod.kondisi || 'Bagus';
-      const finalPrice = prod.sellPrice || (prod.buyPrice ? Math.round(Number(prod.buyPrice) * 1.35) : 0);
-      item.price = finalPrice; 
-      item.photo = prod.photo || null;
-      const priceInput = document.querySelector('.sale-item-price[data-sale-item-id="' + itemId + '"]');
-      if (priceInput && finalPrice > 0) {
-        priceInput.value = formatRupiah(finalPrice, '');
-      }
-      syncItemNameRow(itemId, item); 
-      recalcTotal();
-      showToast('Sepatu terdeteksi: ' + prod.name, 'success', 2500);
-    } else {
-      item.barcode = barcode;
-      recalcTotal();
-      showToast('Barcode siap. Masukkan harga jual.', 'info');
-    }
-  }
-
-  function syncItemNameRow(itemId, item) {
-    const nameRow = document.querySelector('.sale-item-name-row[data-sale-item-id="' + itemId + '"]');
-    if (!nameRow) return;
-    if (item.name) {
-      nameRow.classList.remove('hidden');
-      const lbl = nameRow.querySelector('.sale-item-name-label');
-      if (lbl) lbl.textContent = item.name;
-      let badge = nameRow.querySelector('.kondisi-badge');
-      if (!badge) { badge = document.createElement('span'); badge.className = 'kondisi-badge ml-auto shrink-0 text-[10px] font-bold px-1.5 py-0.2 rounded-full'; nameRow.appendChild(badge); }
-      if (item.kondisi === 'Minus') { badge.className = 'kondisi-badge ml-auto shrink-0 text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300 px-1.5 py-0.2 rounded-full'; badge.textContent = '\u26A0 Minus'; }
-      else { badge.className = 'kondisi-badge ml-auto shrink-0 text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 px-1.5 py-0.2 rounded-full'; badge.textContent = '\u2713 Bagus'; }
-    } else { nameRow.classList.add('hidden'); }
-  }
-
-  function populateStockDropdown(itemId, searchQuery = '') {
-    const cardEl = document.querySelector(`.sale-item-card[data-sale-item-id="${itemId}"]`);
-    if (!cardEl) return;
-    const popup = cardEl.querySelector('.stock-dropdown-popup');
-    if (!popup) return;
-
-    // Hitung berapa pasang barcode ini yang sudah terpakai di baris kartu LAIN
-    syncSaleItemsFromDOM();
-    const usedQtyByBarcode = new Map();
-    saleItems.forEach((it) => {
-      if (it.id !== itemId && it.barcode) {
-        const bc = it.barcode.trim().toUpperCase();
-        const q = Math.max(1, Number(it.qty) || 1);
-        usedQtyByBarcode.set(bc, (usedQtyByBarcode.get(bc) || 0) + q);
-      }
-    });
-
-    // Ambil daftar sepatu yang sisa stoknya masih tersedia (sisaStock - yang sudah terpakai di baris lain > 0)
-    const available = store.getAvailableProducts(isEditMode ? editId : null)
-      .map((p) => {
-        const bc = p.barcode ? p.barcode.toString().trim().toUpperCase() : '';
-        const usedOther = usedQtyByBarcode.get(bc) || 0;
-        const sisaTersedia = (p.sisaStock || 0) - usedOther;
-        return { ...p, sisaTersedia };
-      })
-      .filter((p) => p.sisaTersedia > 0);
-
-    const query = (searchQuery || '').trim().toLowerCase();
-    const filtered = query
-      ? available.filter((p) => (p.name && p.name.toLowerCase().includes(query)) || (p.barcode && p.barcode.toLowerCase().includes(query)))
-      : available;
-
-    if (filtered.length === 0) {
-      popup.innerHTML = `
-        <div class="p-3 text-center text-xs text-on-surface-variant flex flex-col items-center gap-1.5">
-          <div class="w-full flex justify-end">
-            <button type="button" class="btn-close-stock-popup p-1 rounded-lg hover:bg-white/20 text-on-surface-variant hover:text-on-surface" title="Tutup">
-              <span class="material-symbols-outlined text-[16px] pointer-events-none">close</span>
-            </button>
-          </div>
-          <span class="material-symbols-outlined text-xl text-on-surface-variant/50">inventory_2</span>
-          <span class="font-semibold text-on-surface">${query ? 'Tidak ada sepatu di stok cocok dengan "' + searchQuery + '"' : 'Belum ada stok sepatu dengan barcode'}</span>
-          ${!query ? '<span class="text-[10px] text-on-surface-variant/70 leading-relaxed">Tambahkan sepatu melalui menu<br/><strong class="text-primary">+ Tambah Barang Masuk</strong></span>' : ''}
-        </div>
-      `;
-      popup.classList.remove('hidden');
-      popup.querySelectorAll('.btn-close-stock-popup').forEach((btn) => {
-        btn.addEventListener('click', (e) => {
-          e.preventDefault(); e.stopPropagation(); popup.classList.add('hidden');
-        });
-      });
-      return;
-    }
-
-    popup.innerHTML = `
-      <div class="px-2.5 py-1.5 flex items-center justify-between border-b border-white/45 text-[11px] font-bold text-primary glass-panel bg-white/40 rounded-xl mb-1">
-        <span class="flex items-center gap-1">
-          <span class="material-symbols-outlined text-[15px]">inventory_2</span>
-          <span>Stok Tersedia (${filtered.length} Model)</span>
-        </span>
-        <div class="flex items-center gap-1.5">
-          <span class="text-[10px] text-on-surface-variant font-normal">Pilih untuk auto-fill</span>
-          <button type="button" class="btn-close-stock-popup p-0.5 rounded hover:bg-white/30 text-on-surface-variant hover:text-on-surface" title="Tutup list stok">
-            <span class="material-symbols-outlined text-[16px] pointer-events-none">close</span>
-          </button>
-        </div>
-      </div>
-      <div class="flex flex-col gap-1">
-        ${filtered.map((p) => `
-          <button 
-            type="button" 
-            class="btn-select-stock-item w-full text-left p-2.5 rounded-xl glass-row flex items-center gap-2.5 transition-all active:scale-[0.99] hover:bg-white/10" 
-            data-barcode="${p.barcode}"
-            data-sale-item-id="${itemId}"
-          >
-            ${p.photo ? `
-              <img src="${p.photo}" class="w-10 h-10 rounded-lg object-cover shrink-0 border border-white/70" alt="Foto" />
-            ` : `
-              <div class="w-10 h-10 rounded-lg bg-surface-container-high/60 flex items-center justify-center shrink-0 border border-white/30 text-on-surface-variant">
-                <span class="material-symbols-outlined text-[18px]">footwear</span>
-              </div>
-            `}
-            <div class="flex-1 min-w-0 flex flex-col">
-              <span class="font-bold text-xs text-on-surface truncate">${p.name || 'Sepatu Tanpa Nama'}</span>
-              <div class="flex items-center gap-1.5 text-[10px] text-on-surface-variant mt-0.5">
-                <span class="font-mono font-bold glass-chip px-1.5 py-0.2 rounded text-primary">${p.barcode}</span>
-                <span class="text-[9px] text-primary font-semibold bg-primary/10 px-1 rounded">Sisa: ${p.sisaTersedia} psg</span>
-                ${p.kondisi === 'Minus' ? '<span class="text-amber-700 font-bold bg-amber-50 px-1 rounded border border-amber-200">⚠ Minus</span>' : '<span class="text-emerald-700 font-bold bg-emerald-50 px-1 rounded border border-emerald-200">✓ Bagus</span>'}
-              </div>
-            </div>
-            <div class="text-right shrink-0">
-              <span class="font-bold text-xs text-emerald-800 font-tabular block">
-                ${p.sellPrice ? 'Rp ' + formatRupiah(p.sellPrice, '') : (p.buyPrice ? 'Rp ' + formatRupiah(p.buyPrice, '') : '-')}
-              </span>
-              <span class="text-[10px] text-on-surface-variant">Harga Jual</span>
-            </div>
-          </button>
-        `).join('')}
-      </div>
-    `;
-
-    popup.classList.remove('hidden');
-
-    // Bind tombol tutup
-    popup.querySelectorAll('.btn-close-stock-popup').forEach((btn) => {
-      btn.addEventListener('click', (e) => {
-        e.preventDefault(); e.stopPropagation(); popup.classList.add('hidden');
-      });
-    });
-
-    // Bind event klik pada opsi dropdown
-    popup.querySelectorAll('.btn-select-stock-item').forEach((itemBtn) => {
-      itemBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const selectedBarcode = itemBtn.getAttribute('data-barcode');
-        const inputBarcode = cardEl.querySelector('.sale-item-barcode');
-        if (inputBarcode) {
-          inputBarcode.value = selectedBarcode;
-          inputBarcode.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-        popup.classList.add('hidden');
-      });
-    });
-  }
-
   function bindItemCardEvents() {
-    document.querySelectorAll('.sale-item-barcode').forEach((input) => {
-      const itemId = input.getAttribute('data-sale-item-id');
-
-      // Tampilkan dropdown saat input barcode difokuskan
-      input.addEventListener('focus', () => {
-        populateStockDropdown(itemId, input.value.trim());
-      });
-
-      // Filter live dropdown saat admin mengetik barcode/nama
+    document.querySelectorAll('.sale-item-name').forEach((input) => {
       input.addEventListener('input', (e) => {
-        const code = e.target.value.trim();
+        const itemId = input.getAttribute('data-sale-item-id');
         let item = saleItems.find((it) => it.id === itemId);
         if (!item && saleItems.length === 1) {
           saleItems[0].id = itemId;
           item = saleItems[0];
         }
-        if (!item) {
-          syncSaleItemsFromDOM();
-          item = saleItems.find((it) => it.id === itemId);
-        }
-        if (item) item.barcode = code;
-
-        // Buka & perbarui dropdown sesuai kata kunci pencarian
-        populateStockDropdown(itemId, code);
-
-        // Validasi duplikat
-        const isValid = validateSaleBarcodeField(itemId, code);
-
-        // Revalidasi sibling items agar status error kartu lain bisa otomatis hilang jika konflik sudah diatasi
-        document.querySelectorAll('.sale-item-barcode').forEach((sibInput) => {
-          const sibId = sibInput.getAttribute('data-sale-item-id');
-          if (sibId !== itemId) {
-            validateSaleBarcodeField(sibId, sibInput.value.trim());
-          }
-        });
-
-        if (isValid && code.length >= 3) {
-          lookupBarcodeForItem(itemId, code);
-        } else if (code.length === 0) {
-          lookupBarcodeForItem(itemId, '');
-        }
+        if (item) item.name = e.target.value;
+        recalcTotal();
       });
-
-      // Initial check on render (misal saat edit)
-      const initCode = input.value.trim();
-      if (initCode) validateSaleBarcodeField(itemId, initCode);
-    });
-
-    // Toggle button dropdown list stok
-    document.querySelectorAll('.btn-toggle-stock-dropdown').forEach((btn) => {
-      btn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const itemId = btn.getAttribute('data-sale-item-id');
-        const cardEl = document.querySelector(`.sale-item-card[data-sale-item-id="${itemId}"]`);
-        if (!cardEl) return;
-        const popup = cardEl.querySelector('.stock-dropdown-popup');
-        const inputBarcode = cardEl.querySelector('.sale-item-barcode');
-        if (popup) {
-          if (popup.classList.contains('hidden')) {
-            // Tutup dropdown lain terlebih dahulu
-            document.querySelectorAll('.stock-dropdown-popup').forEach((p) => p.classList.add('hidden'));
-            populateStockDropdown(itemId, inputBarcode ? inputBarcode.value.trim() : '');
-            if (inputBarcode) inputBarcode.focus();
-          } else {
-            popup.classList.add('hidden');
-          }
-        }
-      });
-    });
-
-    // Tutup dropdown jika klik di luar
-    document.addEventListener('click', (e) => {
-      if (!e.target.closest('.stock-dropdown-wrapper')) {
-        document.querySelectorAll('.stock-dropdown-popup').forEach((p) => p.classList.add('hidden'));
-      }
     });
 
     document.querySelectorAll('.sale-item-price').forEach((input) => {
@@ -1086,7 +635,12 @@ export function initTambahTransaksiPage(router, store, params = {}) {
           syncSaleItemsFromDOM();
           item = saleItems.find((it) => it.id === itemId);
         }
-        if (item) item.price = raw;
+        if (item) {
+          item.totalPrice = raw;
+          const q = Number(item.qty) || 1;
+          item.price = q > 0 ? Math.round(raw / q) : raw;
+          item.isTotalPrice = true;
+        }
         recalcTotal();
       });
     });
@@ -1159,16 +713,13 @@ export function initTambahTransaksiPage(router, store, params = {}) {
       });
     });
 
-    document.querySelectorAll('.btn-sale-item-camera').forEach((btn) => {
-      btn.addEventListener('click', () => { activeScanItemId = btn.getAttribute('data-sale-item-id'); openScanner(); });
-    });
     document.querySelectorAll('.btn-remove-sale-item').forEach((btn) => {
       btn.addEventListener('click', () => {
         syncSaleItemsFromDOM();
         const itemId = btn.getAttribute('data-sale-item-id');
         saleItems = saleItems.filter((it) => it.id !== itemId);
         rerenderItemsContainer();
-        showToast('Sepatu dihapus dari daftar', 'info');
+        showToast('Item dihapus dari daftar', 'info');
       });
     });
   }
@@ -1181,9 +732,9 @@ export function initTambahTransaksiPage(router, store, params = {}) {
       const container = document.getElementById('sale-items-container');
       if (container && container.lastElementChild) {
         container.lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        const bcInput = container.lastElementChild.querySelector('.sale-item-barcode');
-        if (bcInput) {
-          bcInput.focus();
+        const nameInput = container.lastElementChild.querySelector('.sale-item-name');
+        if (nameInput) {
+          nameInput.focus();
           showToast('Siap menambah barang susulan untuk transaksi ini', 'info', 3000);
         }
       }
@@ -1194,9 +745,9 @@ export function initTambahTransaksiPage(router, store, params = {}) {
   if (btnAddItem) {
     btnAddItem.addEventListener('click', () => {
       syncSaleItemsFromDOM();
-      saleItems.push({ id: genItemId(), barcode: '', name: '', kondisi: 'Bagus', price: 0, qty: 1, photo: null });
+      saleItems.push({ id: genItemId(), name: '', kondisi: 'Bagus', totalPrice: 0, price: 0, qty: 1, isTotalPrice: true });
       rerenderItemsContainer();
-      showToast('Sepatu baru ditambahkan!', 'success');
+      showToast('Item baru ditambahkan!', 'success');
       setTimeout(() => {
         const container = document.getElementById('sale-items-container');
         if (container && container.lastElementChild) container.lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1316,332 +867,6 @@ export function initTambahTransaksiPage(router, store, params = {}) {
     });
   });
 
-  const barcodeScannerModal = document.getElementById('barcode-scanner-modal');
-  const btnCloseScanner = document.getElementById('btn-close-scanner');
-  const btnCancelScanner = document.getElementById('btn-cancel-scanner');
-
-  /** Set pesan status di dalam modal scanner. */
-  function setScannerStatus(text, type) {
-    const hint = document.getElementById('scanner-hint');
-    if (!hint) return;
-    hint.textContent = text;
-    if (type === 'error') {
-      hint.className = 'text-sm text-rose-300 text-center mt-4 px-4 leading-snug font-bold';
-    } else {
-      hint.className = 'text-sm text-white/90 text-center mt-4 px-4 leading-snug font-medium';
-    }
-  }
-
-  /** Tampilkan / sembunyikan tombol Coba Lagi. */
-  function showRetryButton(show) {
-    const btn = document.getElementById('btn-scanner-retry');
-    if (btn) btn.classList.toggle('hidden', !show);
-  }
-
-  /** Nyalakan / matikan torch scanner. */
-  async function applyTorch(on) {
-    try {
-      const video = document.querySelector('#qr-reader video');
-      if (!video || !video.srcObject) return;
-      const track = video.srcObject.getVideoTracks()[0];
-      if (!track) return;
-      const caps = track.getCapabilities ? track.getCapabilities() : {};
-      if (!caps.torch) return;
-      await track.applyConstraints({ advanced: [{ torch: on }] });
-      torchOn = on;
-      const btn = document.getElementById('btn-scanner-torch');
-      if (btn) btn.classList.toggle('bg-amber-500/70', on);
-    } catch (_) { /* perangkat tidak mendukung torch */ }
-  }
-
-  /** Cycle zoom kamera: 1x → 1.5x → 2x → 2.5x → 3x → kembali 1x. */
-  function cycleZoom() {
-    const steps = [1, 1.5, 2, 2.5, 3];
-    const idx = steps.indexOf(scannerZoom);
-    scannerZoom = steps[(idx + 1) % steps.length];
-    try {
-      const video = document.querySelector('#qr-reader video');
-      if (video && video.srcObject) {
-        const track = video.srcObject.getVideoTracks()[0];
-        if (track && track.applyConstraints) {
-          track.applyConstraints({ advanced: [{ zoom: scannerZoom }] });
-        }
-      }
-    } catch (_) { /* abaikan */ }
-    const btn = document.getElementById('btn-scanner-zoom');
-    if (btn) {
-      const label = btn.querySelector('span:last-child');
-      if (label) label.textContent = `Zoom ${scannerZoom}x`;
-    }
-  }
-
-  /** Ganti kamera depan <-> belakang. */
-  function switchCamera() {
-    useFrontCamera = !useFrontCamera;
-    const oldScanner = html5Scanner;
-    html5Scanner = null;
-    if (oldScanner) {
-      oldScanner.stop()
-        .then(() => { try { oldScanner.clear(); } catch (_) {} })
-        .catch(() => { try { oldScanner.clear(); } catch (_) {} })
-        .then(() => setTimeout(openScanner, 180));
-    } else {
-      setTimeout(openScanner, 180);
-    }
-  }
-
-  let isStartingScanner = false;
-
-  async function cleanupScanner() {
-    const oldScanner = html5Scanner;
-    html5Scanner = null;
-
-    if (oldScanner) {
-      try {
-        const isScanning = typeof oldScanner.isScanning === 'boolean'
-          ? oldScanner.isScanning
-          : (oldScanner.getState && oldScanner.getState() === 2);
-
-        if (isScanning) {
-          await oldScanner.stop().catch(() => {});
-        }
-      } catch (_) {}
-
-      try {
-        await oldScanner.clear().catch(() => {});
-      } catch (_) {}
-    }
-
-    try {
-      const video = document.querySelector('#qr-reader video');
-      if (video && video.srcObject) {
-        const stream = video.srcObject;
-        if (stream && typeof stream.getTracks === 'function') {
-          stream.getTracks().forEach((track) => {
-            try { track.stop(); } catch (_) {}
-          });
-        }
-        video.srcObject = null;
-      }
-    } catch (_) {}
-
-    const qrContainer = document.getElementById('qr-reader');
-    if (qrContainer) {
-      qrContainer.innerHTML = '';
-    }
-  }
-
-  async function openScanner() {
-    if (!barcodeScannerModal) return;
-    if (isStartingScanner) return;
-    isStartingScanner = true;
-
-    barcodeScannerModal.classList.remove('hidden');
-
-    const qrContainer = document.getElementById('qr-reader');
-    if (qrContainer) {
-      qrContainer.innerHTML = `
-        <div class="w-full h-full flex flex-col items-center justify-center gap-2.5 text-white/80 p-4">
-          <div class="w-8 h-8 border-3 border-emerald-400 border-t-transparent rounded-full animate-spin"></div>
-          <span class="text-xs font-semibold text-emerald-300">Menghubungkan ke kamera...</span>
-        </div>
-      `;
-    }
-
-    await cleanupScanner();
-    await new Promise((res) => setTimeout(res, 180));
-
-    // Pre-flight: pastikan kamera bisa dibuka (HTTPS / localhost)
-    const support = checkCameraSupport();
-    if (!support.ok) {
-      isStartingScanner = false;
-      setScannerStatus(support.reason, 'error');
-      showRetryButton(true);
-      return;
-    }
-
-    setScannerStatus('Mengaktifkan kamera...', 'info');
-    showRetryButton(false);
-
-    isProcessingScan = false;
-    if (scanDebouncer && typeof scanDebouncer.reset === 'function') {
-      scanDebouncer.reset();
-    }
-
-    scannerZoom = 1;
-    useFrontCamera = scannerStartedOnce ? !useFrontCamera : false;
-    torchOn = false;
-    const torchBtn = document.getElementById('btn-scanner-torch');
-    if (torchBtn) torchBtn.classList.remove('bg-amber-500/70');
-
-    const onSuccess = (decodedText) => {
-      // Jika scan sedang diproses atau sudah selesai, abaikan frame berikutnya
-      if (isProcessingScan) return;
-      if (!scanDebouncer(decodedText)) return;
-
-      const cleanBarcode = (decodedText || '').trim();
-      if (!cleanBarcode) return;
-
-      const lastRead = document.getElementById('scanner-last-read');
-      if (lastRead) {
-        lastRead.textContent = cleanBarcode;
-        lastRead.classList.remove('hidden');
-      }
-
-      if (activeScanItemId) {
-        // Validasi barcode terhadap stok yang tersedia
-        const stockReport = store.getRealtimeStockReport();
-        const availableItems = stockReport.unsoldItems || [];
-
-        // Cari item dengan barcode yang sama di stok
-        const matchedItem = availableItems.find((item) => {
-          if (item.hasRealBarcode && item.barcode) {
-            return item.barcode.toString().trim().toUpperCase() === cleanBarcode.toUpperCase();
-          }
-          return false;
-        });
-
-        if (!matchedItem) {
-          // Barcode tidak ada di stok atau sudah habis terjual:
-          // PENTING: Jangan bunyikan beep success dan jangan loop berulang!
-          showToast('❌ Barang sudah laku atau tidak ada di stok', 'error', 3000);
-          setScannerStatus('Barang tidak ditemukan di stok', 'error');
-          showRetryButton(true);
-          return;
-        }
-
-        // Cek apakah kuantitas barcode ini di baris lain sudah menghabiskan sisa stok
-        syncSaleItemsFromDOM();
-        let usedOther = 0;
-        saleItems.forEach((it) => {
-          if (it.id !== activeScanItemId && it.barcode && it.barcode.trim().toUpperCase() === cleanBarcode.toUpperCase()) {
-            usedOther += Math.max(1, Number(it.qty) || 1);
-          }
-        });
-
-        const sisaTersedia = (matchedItem.sisaStock || 0) - usedOther;
-        if (sisaTersedia <= 0) {
-          showToast(`❌ Sisa stok barcode "${cleanBarcode}" sudah dialokasikan (${matchedItem.sisaStock} pasang)`, 'error', 3500);
-          setScannerStatus(`Stok barcode "${cleanBarcode}" sudah habis dialokasikan`, 'error');
-          showRetryButton(true);
-          return;
-        }
-
-        // Kunci pemrosesan agar tidak membaca frame berikutnya
-        isProcessingScan = true;
-        if (typeof scanDebouncer.lock === 'function') scanDebouncer.lock();
-
-        // Bunyikan bip sukses tepat SATU KALI setelah barang terbukti valid
-        playBeep('success');
-
-        // Barcode valid — simpan ke input
-        const barcodeInput = document.querySelector('.sale-item-barcode[data-sale-item-id="' + activeScanItemId + '"]');
-        if (barcodeInput) {
-          barcodeInput.value = cleanBarcode;
-          barcodeInput.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-      } else {
-        isProcessingScan = true;
-        if (typeof scanDebouncer.lock === 'function') scanDebouncer.lock();
-        playBeep('success');
-      }
-
-      closeScanner();
-    };
-    const onError = () => { /* frame tanpa barcode, abaikan */ };
-
-    const afterStart = () => {
-      scannerStartedOnce = true;
-      isStartingScanner = false;
-      setTimeout(() => {
-        enhanceVideoElement('qr-reader');
-        applyTorch(false);
-        setScannerStatus('Geser barcode ke dalam kotak sampai terkunci', 'info');
-        showRetryButton(false);
-      }, 120);
-    };
-
-    /**
-     * Coba start scanner dengan constraint tertentu.
-     */
-    const tryStart = async (cameraConstraint, config, label) => {
-      await cleanupScanner();
-
-      const scanner = new Html5Qrcode('qr-reader', {
-        verbose: false,
-        experimentalFeatures: { useBarCodeDetectorIfSupported: true }
-      });
-      html5Scanner = scanner;
-      return scanner.start(cameraConstraint, config, onSuccess, onError)
-        .then(() => { afterStart(); })
-        .catch(async (err) => {
-          console.warn(`[scanner] gagal start (${label}):`, err);
-          await cleanupScanner();
-          throw err;
-        });
-    };
-
-    const baseConfig = buildScannerConfig1D();
-    const facing = useFrontCamera ? 'user' : 'environment';
-
-    // PERCOBAAN 1: facingMode ideal
-    tryStart({ facingMode: { ideal: facing } }, baseConfig, 'facingMode ideal')
-      // PERCOBAAN 2: facingMode exact, fps sedikit diturunkan
-      .catch(() => tryStart({ facingMode: facing }, { ...baseConfig, fps: 15 }, 'facingMode exact'))
-      // PERCOBAAN 3: fallback environment
-      .catch(() => tryStart({ facingMode: 'environment' }, { ...baseConfig, fps: 10 }, 'environment fallback'))
-      // PERCOBAAN 4: kamera manapun
-      .catch(() => tryStart({ facingMode: 'user' }, { ...baseConfig, fps: 10 }, 'user fallback'))
-      .catch((err) => {
-        console.error('[scanner] kamera tidak dapat dibuka:', err);
-        isStartingScanner = false;
-        setScannerStatus(describeCameraError(err), 'error');
-        showRetryButton(true);
-      });
-  }
-
-  async function closeScanner() {
-    isProcessingScan = true;
-    if (typeof scanDebouncer.lock === 'function') scanDebouncer.lock();
-
-    if (barcodeScannerModal) {
-      barcodeScannerModal.classList.add('hidden');
-    }
-    applyTorch(false);
-
-    await cleanupScanner();
-
-    activeScanItemId = null;
-    scannerStartedOnce = false;
-    showRetryButton(false);
-    setScannerStatus('Geser barcode ke dalam kotak sampai terkunci', 'info');
-    const lastRead = document.getElementById('scanner-last-read');
-    if (lastRead) lastRead.classList.add('hidden');
-    isStartingScanner = false;
-  }
-
-  if (btnCloseScanner) btnCloseScanner.addEventListener('click', closeScanner);
-  if (btnCancelScanner) btnCancelScanner.addEventListener('click', closeScanner);
-
-  // Bind controls scanner
-  const btnTorch = document.getElementById('btn-scanner-torch');
-  const btnZoom = document.getElementById('btn-scanner-zoom');
-  const btnSwitchCam = document.getElementById('btn-scanner-switch-cam');
-  const btnRetry = document.getElementById('btn-scanner-retry');
-  if (btnTorch) btnTorch.addEventListener('click', () => applyTorch(!torchOn));
-  if (btnZoom) btnZoom.addEventListener('click', cycleZoom);
-  if (btnSwitchCam) btnSwitchCam.addEventListener('click', async () => {
-    useFrontCamera = !useFrontCamera;
-    await cleanupScanner();
-    setTimeout(openScanner, 180);
-  });
-  if (btnRetry) {
-    btnRetry.addEventListener('click', async () => {
-      await cleanupScanner();
-      openScanner();
-    });
-  }
-
   function handleSubmit() {
     try {
       if (currentType === 'masuk') {
@@ -1649,54 +874,31 @@ export function initTambahTransaksiPage(router, store, params = {}) {
 
         // Singkirkan kartu tambahan yang benar-benar kosong jika ada lebih dari 1 kartu
         if (saleItems.length > 1) {
-          const filled = saleItems.filter((it) => (Number(it.price) || 0) > 0 || (it.barcode && it.barcode.trim()) || (it.name && it.name.trim()));
+          const filled = saleItems.filter((it) => (Number(it.totalPrice) || 0) > 0 || (it.name && it.name.trim()));
           if (filled.length > 0) {
             saleItems = filled;
           }
         }
 
-        // Cek apakah ada sepatu yang barcode atau namanya sudah diisi tapi harga jualnya masih 0
+        // Cek jika ada item yang diisi keterangan tapi total harga bayarnya masih 0
         for (let i = 0; i < saleItems.length; i++) {
           const it = saleItems[i];
-          if ((it.barcode && it.barcode.trim()) || (it.name && it.name.trim())) {
-            if ((Number(it.price) || 0) <= 0) {
-              showToast(`Sepatu #${i + 1}${it.name ? ` (${it.name})` : ''} belum memiliki harga jual. Silakan isi harga.`, 'error', 4000);
-              const cardEl = document.querySelector(`.sale-item-card[data-sale-item-id="${it.id}"]`);
-              if (cardEl) {
-                cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                const priceInput = cardEl.querySelector('.sale-item-price');
-                if (priceInput) priceInput.focus();
-              }
-              return;
+          if ((it.name && it.name.trim()) && (Number(it.totalPrice) || 0) <= 0) {
+            showToast(`Item #${i + 1} (${it.name}) belum memiliki Total Harga Bayar.`, 'error', 3500);
+            const cardEl = document.querySelector(`.sale-item-card[data-sale-item-id="${it.id}"]`);
+            if (cardEl) {
+              cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              const priceInput = cardEl.querySelector('.sale-item-price');
+              if (priceInput) priceInput.focus();
             }
+            return;
           }
         }
 
-        const validItems = saleItems.filter((it) => (Number(it.price) || 0) > 0);
+        const validItems = saleItems.filter((it) => (Number(it.totalPrice) || 0) > 0);
         if (validItems.length === 0) {
-          showToast('Masukkan harga jual minimal 1 sepatu', 'error');
+          showToast('Masukkan Total Harga Bayar minimal 1 item penjualan', 'error');
           return;
-        }
-
-        // Validasi Duplikasi Barcode Sepatu Terjual
-        for (let i = 0; i < saleItems.length; i++) {
-          const it = saleItems[i];
-          if (it.barcode && it.barcode.trim()) {
-            const conflict = findSaleBarcodeConflict(it.barcode, it.id);
-            if (conflict) {
-              showToast(conflict.message, 'error', 4500);
-              const cardEl = document.querySelector(`.sale-item-card[data-sale-item-id="${it.id}"]`);
-              if (cardEl) {
-                cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                const inputEl = cardEl.querySelector('.sale-item-barcode');
-                if (inputEl) {
-                  inputEl.focus();
-                  inputEl.dispatchEvent(new Event('input', { bubbles: true }));
-                }
-              }
-              return;
-            }
-          }
         }
 
         const dateInputMasuk = document.getElementById('input-trx-date-masuk');
@@ -1705,16 +907,15 @@ export function initTambahTransaksiPage(router, store, params = {}) {
         const noteVal = (document.getElementById('input-notes') && document.getElementById('input-notes').value.trim()) || '';
         const ongkirRadio = document.querySelector('input[name="ongkirOption"]:checked');
         const ongkirVal = ongkirRadio ? ongkirRadio.value : 'FO';
-        const totalAmount = validItems.reduce((s, it) => s + ((Number(it.price) || 0) * (Number(it.qty) || 1)), 0);
+        const totalAmount = validItems.reduce((s, it) => s + (Number(it.totalPrice) || 0), 0);
         const totalQty = validItems.reduce((s, it) => s + (Number(it.qty) || 1), 0);
         const itemNames = validItems.filter((it) => it.name).map((it) => it.name);
         let title = '';
         if (buyerName && itemNames.length > 0) title = buyerName + ' \u2022 ' + itemNames.join(', ');
-        else if (buyerName) title = 'Penjualan ke ' + buyerName;
+        else if (buyerName) title = buyerName + ' \u2022 ' + totalQty + ' psg';
         else if (itemNames.length > 0) title = itemNames.join(', ');
         else if (noteVal) title = noteVal;
         else title = 'Penjualan ' + totalQty + ' Pasang Sepatu';
-        const primaryBarcode = (validItems.find((it) => it.barcode) || {}).barcode || null;
         const primaryProduct = validItems.find((it) => it.name);
         const trxData = {
           type: 'masuk',
@@ -1725,18 +926,24 @@ export function initTambahTransaksiPage(router, store, params = {}) {
           buyer: buyerName,
           ongkir: ongkirVal,
           note: noteVal,
-          barcode: primaryBarcode,
+          barcode: null,
           productName: primaryProduct ? primaryProduct.name : null,
-          kondisi: primaryProduct ? primaryProduct.kondisi : null,
-          photo: primaryProduct ? primaryProduct.photo : null,
-          items: validItems.map((it) => ({
-            barcode: it.barcode || null,
-            name: it.name || null,
-            kondisi: it.kondisi || 'Bagus',
-            price: Number(it.price) || 0,
-            qty: Number(it.qty) || 1,
-            photo: it.photo || null
-          })),
+          kondisi: 'Bagus',
+          photo: null,
+          items: validItems.map((it) => {
+            const q = Number(it.qty) || 1;
+            const tot = Number(it.totalPrice) || 0;
+            return {
+              barcode: null,
+              name: it.name || null,
+              kondisi: 'Bagus',
+              totalPrice: tot,
+              price: q > 0 ? Math.round(tot / q) : tot,
+              qty: q,
+              isTotalPrice: true,
+              photo: null
+            };
+          }),
           itemCount: totalQty
         };
         if (isEditMode) {

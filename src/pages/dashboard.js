@@ -230,21 +230,6 @@ export function renderDashboardPage(store, isAdmin = true) {
               <span class="material-symbols-outlined text-[14px]">chevron_right</span>
             </div>
           </button>
-
-          <button 
-            type="button" 
-            data-action="lihat-opname"
-            class="glass-neutral glass-btn glass-sheen relative overflow-hidden col-span-2 h-9 rounded-lg text-on-surface font-label-md text-[11px] font-semibold flex items-center justify-between px-3 active:scale-[0.98]"
-          >
-            <div class="flex items-center gap-1.5">
-              <span class="material-symbols-outlined text-[16px] text-emerald-400">fact_check</span>
-              <span>Stock Opname (Cek Fisik Sepatu)</span>
-            </div>
-            <div class="flex items-center gap-1 text-[10px] text-emerald-400 font-bold">
-              <span>Buka</span>
-              <span class="material-symbols-outlined text-[14px]">chevron_right</span>
-            </div>
-          </button>
         </section>
 
         <!-- Google Sheets Quick Sync Bar -->
@@ -532,11 +517,6 @@ export function initDashboardPage(router, store, isAdmin = true) {
   const btnStockReport = document.querySelector('[data-action="lihat-laporan-stock"]');
   if (btnStockReport) {
     btnStockReport.addEventListener('click', () => router.navigate('laporan-stock'));
-  }
-
-  const btnOpname = document.querySelector('[data-action="lihat-opname"]');
-  if (btnOpname) {
-    btnOpname.addEventListener('click', () => router.navigate('stock-opname'));
   }
 
   // Generic data-nav navigation buttons

@@ -9,9 +9,6 @@ import { renderInvestorPage, initInvestorPage } from './pages/investor.js';
 import { renderLaporanPage, initLaporanPage } from './pages/laporan.js';
 import { renderLaporanStockPage, initLaporanStockPage } from './pages/laporan-stock.js';
 import { renderPengaturanPage, initPengaturanPage } from './pages/pengaturan.js';
-import { renderStockOpnamePage, initStockOpnamePage } from './pages/stock-opname.js';
-import { renderTambahOpnamePage, initTambahOpnamePage } from './pages/tambah-opname.js';
-import { renderDetailOpnamePage, initDetailOpnamePage } from './pages/detail-opname.js';
 import { renderBottomNav, bindBottomNavEvents } from './components/bottom-nav.js';
 import { showToast } from './components/toast.js';
 
@@ -100,9 +97,6 @@ export class Router {
       'laporan': 'laporan',
       'laporan-stock': 'laporan',
       'pengaturan': 'pengaturan',
-      'stock-opname': 'pasok',
-      'tambah-opname': 'pasok',
-      'detail-opname': 'pasok',
     };
 
     const targetRoute = navRoutes[this.currentRoute];
@@ -200,26 +194,6 @@ export class Router {
       case 'pengaturan':
         this.container.innerHTML = renderPengaturanPage(this.store, isAdmin);
         initPengaturanPage(this, this.store, isAdmin);
-        break;
-
-      case 'stock-opname':
-        this.container.innerHTML = renderStockOpnamePage(this.store, isAdmin);
-        initStockOpnamePage(this, this.store, isAdmin);
-        break;
-
-      case 'tambah-opname':
-        if (!isAdmin) {
-          showToast('Akses Terbatas: Hanya Admin yang bisa melakukan Stock Opname.', 'error');
-          this.navigate('stock-opname');
-          return;
-        }
-        this.container.innerHTML = renderTambahOpnamePage(this.store);
-        initTambahOpnamePage(this, this.store);
-        break;
-
-      case 'detail-opname':
-        this.container.innerHTML = renderDetailOpnamePage(this.store, this.params, isAdmin);
-        initDetailOpnamePage(this, this.store, this.params, isAdmin);
         break;
 
       default:

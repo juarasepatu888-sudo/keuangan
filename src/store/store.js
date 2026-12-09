@@ -1341,20 +1341,9 @@ class Store {
     }
     const transactions = this.getTransactions();
     const supplies = this.getSupplies();
-    const products = this.getProducts(); // hanya untuk metadata pelengkap
 
-    // Buat indeks metadata dari katalog produk (foto, harga) — BUKAN kuantitas stok
-    const productMeta = new Map();
-    products.forEach((p) => {
-      if (!p.barcode) return;
-      const bc = p.barcode.toString().trim().toUpperCase();
-      productMeta.set(bc, p);
-    });
-
-    // 1. Kumpulkan jumlah fisik sepatu terjual per barcode & per nama
-    const soldCountByBarcode = new Map();
-    const soldCountByName = new Map();
-
+    // 1. Hitung Total Pasang Terjual secara GLOBAL (tanpa bergantung pada barcode/nama)
+    let totalTerjualSemua = 0;
     transactions.forEach((t) => {
       if (t.type !== 'masuk') return;
       if (excludeTrxId && t.id === excludeTrxId) return;
@@ -1363,156 +1352,99 @@ class Store {
 
       if (t.items && Array.isArray(t.items) && t.items.length > 0) {
         t.items.forEach((it) => {
-          const itQty = Math.max(1, Number(it.qty) || 1);
-          if (it.barcode) {
-            const bc = it.barcode.toString().trim().toUpperCase();
-            soldCountByBarcode.set(bc, (soldCountByBarcode.get(bc) || 0) + itQty);
-          }
-          const nm = (it.name || '').toString().trim().toLowerCase();
-          if (nm) {
-            soldCountByName.set(nm, (soldCountByName.get(nm) || 0) + itQty);
-          }
+          totalTerjualSemua += Math.max(1, Number(it.qty) || 1);
         });
       } else {
-        if (t.barcode) {
-          const bc = t.barcode.toString().trim().toUpperCase();
-          const count = Number(t.itemCount) || 1;
-          soldCountByBarcode.set(bc, (soldCountByBarcode.get(bc) || 0) + count);
-        }
-        const nm = (t.productName || t.title || '').toString().trim().toLowerCase();
-        if (nm) {
-          const count = Number(t.itemCount) || 1;
-          soldCountByName.set(nm, (soldCountByName.get(nm) || 0) + count);
-        }
+        totalTerjualSemua += Math.max(1, Number(t.itemCount) || 1);
       }
     });
 
-    // 2. Kumpulkan stok HANYA dari Faktur Belanja (supplies)
-    //    Jika supply dihapus → tidak masuk ke stockMap → tidak muncul di laporan.
-    const stockMap = new Map();
+    // 2. Hitung Total Pasang Masuk & Modal Beli secara GLOBAL dari Faktur Belanja (supplies)
+    let totalMasukSemua = 0;
+    let totalModalMasuk = 0;
+    let totalPotensiJualMasuk = 0;
+    let countBagusMasuk = 0;
+    let countMinusMasuk = 0;
+    let latestSupplyDate = '';
+    let latestInvoiceNo = '';
 
     supplies.forEach((sup) => {
-      if (!sup.items || !Array.isArray(sup.items)) return;
-      sup.items.forEach((it, idx) => {
-        const rawBc = it.barcode ? it.barcode.toString().trim().toUpperCase() : '';
-        const rawName = (it.name || 'Sepatu Tanpa Nama').trim();
-        // Kunci utama: barcode jika ada, fallback ke nama produk lowercase
-        const key = rawBc || `NAME:${rawName.toLowerCase()}`;
-        const qty = Math.max(0, Number(it.qty) || 0);
-        const buyPrice = Number(it.buyPrice) || 0;
+      if (sup.date && (!latestSupplyDate || sup.date > latestSupplyDate)) {
+        latestSupplyDate = sup.date;
+        latestInvoiceNo = sup.invoiceNo || latestInvoiceNo;
+      }
 
-        // Ambil harga jual dari item supply; jika tidak ada coba dari catalog produk
-        const meta = rawBc ? productMeta.get(rawBc) : null;
-        const sellPrice = Number(it.sellPrice) ||
-          (meta ? Number(meta.sellPrice) : 0) ||
-          (buyPrice ? Math.round(buyPrice * 1.35) : 0);
-
-        if (!stockMap.has(key)) {
-          stockMap.set(key, {
-            key,
-            barcode: rawBc || it.barcode || `AUTO-${idx + 1}`,
-            hasRealBarcode: Boolean(rawBc),
-            name: rawName,
-            kondisi: it.kondisi || 'Bagus',
-            catatanMinus: it.catatanMinus || '',
-            buyPrice,
-            sellPrice,
-            photo: it.photo || (meta ? meta.photo : null) || null,
-            supplier: sup.supplierName || 'Suplier Umum',
-            lastSupplyDate: sup.date || '',
-            lastInvoiceNo: sup.invoiceNo || '',
-            totalMasuk: 0
-          });
-        }
-
-        const entry = stockMap.get(key);
-        entry.totalMasuk += qty;
-        // Perkaya metadata dari catalog produk jika ada
-        if (!entry.photo) {
-          entry.photo = it.photo || (meta ? meta.photo : null) || null;
-        }
-        if (it.kondisi === 'Minus') {
-          entry.kondisi = 'Minus';
-          if (it.catatanMinus) entry.catatanMinus = it.catatanMinus;
-        }
-        if (buyPrice > 0 && entry.buyPrice === 0) entry.buyPrice = buyPrice;
-        if (sellPrice > 0 && entry.sellPrice === 0) entry.sellPrice = sellPrice;
-        // Simpan tanggal supply terbaru
-        if (sup.date && (!entry.lastSupplyDate || sup.date > entry.lastSupplyDate)) {
-          entry.lastSupplyDate = sup.date;
-          entry.lastInvoiceNo = sup.invoiceNo || entry.lastInvoiceNo;
-        }
-      });
-    });
-
-    // 3. Kalkulasi per item: Terjual, Sisa, Nilai Modal Aset, Potensi Omset & Laba
-    const allItems = [];
-    let totalSisaPasang = 0;
-    let totalNilaiAsetModal = 0;
-    let totalPotensiOmset = 0;
-    let countKondisiBagus = 0;
-    let countKondisiMinus = 0;
-    let countStokMenipis = 0;
-    let totalTerjualSemua = 0;
-    let totalMasukSemua = 0;
-
-    stockMap.forEach((entry) => {
-      let sold = 0;
-      if (entry.hasRealBarcode) {
-        sold = soldCountByBarcode.get(entry.barcode.toString().trim().toUpperCase()) || 0;
+      if (Array.isArray(sup.items) && sup.items.length > 0) {
+        let supQty = 0;
+        let supModal = 0;
+        sup.items.forEach((it) => {
+          const qty = Math.max(0, Number(it.qty) || 0);
+          const buyPrice = Number(it.buyPrice) || 0;
+          const sellPrice = Number(it.sellPrice) || (buyPrice ? Math.round(buyPrice * 1.35) : 0);
+          supQty += qty;
+          supModal += qty * buyPrice;
+          totalPotensiJualMasuk += qty * sellPrice;
+          if (it.kondisi === 'Minus') countMinusMasuk += qty;
+          else countBagusMasuk += qty;
+        });
+        totalMasukSemua += supQty;
+        totalModalMasuk += supModal > 0 ? supModal : (Number(sup.totalAmount) || 0);
       } else {
-        sold = soldCountByName.get(entry.name.toLowerCase()) || 0;
-      }
-
-      totalMasukSemua += entry.totalMasuk;
-      totalTerjualSemua += sold;
-
-      const sisaStock = Math.max(0, entry.totalMasuk - sold);
-      const totalNilaiBeli = sisaStock * entry.buyPrice;
-      const totalNilaiJual = sisaStock * entry.sellPrice;
-      const potensiLaba = totalNilaiJual - totalNilaiBeli;
-      const marginPercent = entry.sellPrice > 0 ? Math.round(((entry.sellPrice - entry.buyPrice) / entry.sellPrice) * 100) : 0;
-
-      const itemReport = {
-        ...entry,
-        totalTerjual: sold,
-        sisaStock,
-        totalNilaiBeli,
-        totalNilaiJual,
-        potensiLaba,
-        marginPercent,
-        status: sisaStock === 0 ? 'habis' : (sisaStock <= 2 ? 'menipis' : 'ready')
-      };
-
-      allItems.push(itemReport);
-
-      if (sisaStock > 0) {
-        totalSisaPasang += sisaStock;
-        totalNilaiAsetModal += totalNilaiBeli;
-        totalPotensiOmset += totalNilaiJual;
-
-        if (entry.kondisi === 'Minus') {
-          countKondisiMinus += sisaStock;
-        } else {
-          countKondisiBagus += sisaStock;
-        }
-
-        if (sisaStock <= 2) {
-          countStokMenipis += 1;
-        }
+        const qty = Math.max(0, Number(sup.itemsCount) || 0);
+        const modal = Number(sup.totalAmount) || 0;
+        totalMasukSemua += qty;
+        totalModalMasuk += modal;
+        totalPotensiJualMasuk += modal > 0 ? Math.round(modal * 1.35) : 0;
+        countBagusMasuk += qty;
       }
     });
 
-    // Urutkan: Stok aktif sisa terbanyak di atas
-    allItems.sort((a, b) => {
-      if (a.sisaStock > 0 && b.sisaStock === 0) return -1;
-      if (a.sisaStock === 0 && b.sisaStock > 0) return 1;
-      return b.sisaStock - a.sisaStock;
-    });
+    // 3. Kalkulasi Sisa Stok Global
+    const totalSisaPasang = Math.max(0, totalMasukSemua - totalTerjualSemua);
+    const avgBuyPrice = totalMasukSemua > 0 ? Math.round(totalModalMasuk / totalMasukSemua) : 0;
+    const avgSellPrice = totalMasukSemua > 0 && totalPotensiJualMasuk > 0
+      ? Math.round(totalPotensiJualMasuk / totalMasukSemua)
+      : (avgBuyPrice ? Math.round(avgBuyPrice * 1.35) : 0);
 
-    const unsoldItems = allItems.filter((it) => it.sisaStock > 0);
+    const totalNilaiAsetModal = totalSisaPasang > 0 && totalMasukSemua > 0
+      ? Math.round((totalModalMasuk / totalMasukSemua) * totalSisaPasang)
+      : 0;
+    const totalPotensiOmset = totalSisaPasang * avgSellPrice;
     const totalPotensiLaba = totalPotensiOmset - totalNilaiAsetModal;
     const avgMarginPercent = totalPotensiOmset > 0 ? Math.round((totalPotensiLaba / totalPotensiOmset) * 100) : 0;
+
+    // Rasio kondisi bagus/minus proporsional terhadap sisa stok global
+    const countKondisiMinus = totalMasukSemua > 0
+      ? Math.min(totalSisaPasang, Math.round((countMinusMasuk / totalMasukSemua) * totalSisaPasang))
+      : 0;
+    const countKondisiBagus = Math.max(0, totalSisaPasang - countKondisiMinus);
+    const countStokMenipis = (totalSisaPasang > 0 && totalSisaPasang <= 10) ? 1 : 0;
+
+    const globalEntry = totalMasukSemua > 0 ? {
+      key: 'GLOBAL_STOCK',
+      barcode: 'GLOBAL',
+      hasRealBarcode: false,
+      name: 'Stok Sepatu Global (Semua Nota)',
+      kondisi: 'Bagus',
+      catatanMinus: '',
+      buyPrice: avgBuyPrice,
+      sellPrice: avgSellPrice,
+      photo: null,
+      supplier: `${supplies.length} Faktur Belanja`,
+      lastSupplyDate: latestSupplyDate,
+      lastInvoiceNo: latestInvoiceNo,
+      totalMasuk: totalMasukSemua,
+      totalTerjual: totalTerjualSemua,
+      sisaStock: totalSisaPasang,
+      totalNilaiBeli: totalNilaiAsetModal,
+      totalNilaiJual: totalPotensiOmset,
+      potensiLaba: totalPotensiLaba,
+      marginPercent: avgMarginPercent,
+      status: totalSisaPasang === 0 ? 'habis' : (totalSisaPasang <= 10 ? 'menipis' : 'ready')
+    } : null;
+
+    const allItems = globalEntry ? [globalEntry] : [];
+    const unsoldItems = (globalEntry && totalSisaPasang > 0) ? [globalEntry] : [];
 
     const result = {
       items: allItems,

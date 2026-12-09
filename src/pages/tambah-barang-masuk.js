@@ -3,16 +3,7 @@ import { renderHeader, bindHeaderEvents } from '../components/header.js';
 import { showToast } from '../components/toast.js';
 import { compressImageFile } from '../utils/image.js';
 import { getLocalDateString } from '../utils/date.js';
-import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import { createPhotoSourceSheet } from '../components/photo-source-sheet.js';
-import {
-  buildScannerConfig1D,
-  createScanDebouncer,
-  enhanceVideoElement,
-  checkCameraSupport,
-  describeCameraError,
-  playBeep
-} from '../utils/barcode-scanner-config.js';
 
 function createNewItem(defaultValues = {}) {
   const uniqueId = defaultValues.id || `item-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
@@ -55,66 +46,18 @@ function renderItemCardHtml(item, index, totalItems) {
         ` : ''}
       </div>
 
-      <!-- 1. Barcode Code 39 Excel -->
-      <div class="glass-panel rounded-2xl p-3 flex flex-col gap-2">
-        <div class="flex items-center justify-between">
-          <label class="font-label-md text-xs text-on-surface font-bold flex items-center gap-1.5">
-            <span class="material-symbols-outlined text-primary text-[18px]">barcode_scanner</span>
-            <span>Barcode Barang (Code 39 Excel)</span>
-          </label>
-          <span class="font-label-sm text-[10px] text-on-surface-variant">Stiker Excel</span>
-        </div>
-
-        <div class="flex items-center gap-2">
-          <div class="relative flex-1">
-            <span class="absolute left-3 top-2.5 text-on-surface-variant">
-              <span class="material-symbols-outlined text-[18px]">qr_code</span>
-            </span>
-            <input 
-              type="text" 
-              class="input-barcode w-full pl-9 pr-3 py-2.5 rounded-xl glass-input text-on-surface font-mono text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-on-tertiary-container"
-              placeholder="Kode barcode stiker (Code 39)..." 
-              value="${item.barcode || ''}"
-              data-item-id="${item.id}"
-            />
-          </div>
-          <button 
-            type="button" 
-            class="btn-open-scanner px-3.5 py-2.5 rounded-xl glass-primary glass-btn text-primary-btn font-label-md text-xs font-bold flex items-center gap-1.5"
-            data-item-id="${item.id}"
-            title="Scan Barcode via Kamera HP"
-          >
-            <span class="material-symbols-outlined text-[18px]">photo_camera</span>
-            <span>Scan</span>
-          </button>
-        </div>
-
-        <!-- Warning Barcode Duplikat -->
-        <div class="barcode-duplicate-warning hidden text-xs font-medium text-rose-700 bg-rose-50 border border-rose-300 rounded-xl p-2.5 flex items-start gap-2 shadow-xs transition-all" data-item-id="${item.id}">
-          <span class="material-symbols-outlined text-rose-600 text-lg leading-none shrink-0 mt-0.5">warning</span>
-          <div class="barcode-warning-text leading-snug flex-1"></div>
-        </div>
-
-        <div class="flex items-center justify-between text-[11px] text-on-surface-variant">
-          <span>Scan via kamera HP atau unggah foto:</span>
-          <label class="text-on-tertiary-container font-semibold hover:underline cursor-pointer flex items-center gap-0.5">
-            <input type="file" class="input-barcode-file hidden" accept="image/*" data-item-id="${item.id}" />
-            <span class="material-symbols-outlined text-[14px]">upload_file</span>
-            <span>Scan Gambar</span>
-          </label>
-        </div>
-      </div>
-
-      <!-- 2. Nama / Model Sepatu -->
+      <!-- 1. Nama / Model / Keterangan Barang (Opsional) -->
       <div class="flex flex-col gap-1">
-        <label class="font-label-sm text-xs text-on-surface-variant font-semibold">Nama / Model Sepatu</label>
+        <div class="flex items-center justify-between">
+          <label class="font-label-sm text-xs text-on-surface-variant font-semibold">Nama Barang / Keterangan</label>
+          <span class="text-[10px] text-on-surface-variant/70">Opsional</span>
+        </div>
         <input 
           type="text" 
  class="input-item-name w-full px-3.5 py-2.5 rounded-xl glass-input text-on-surface font-body-md text-sm focus:outline-none focus:ring-2 focus:ring-on-tertiary-container"
-          placeholder="Contoh: Ventela Public Low Black 40-44" 
+          placeholder="Contoh: Sepatu Boots / Sneakers (boleh dikosongkan)" 
           value="${item.name || ''}"
           data-item-id="${item.id}"
-          required
         />
       </div>
 
@@ -506,105 +449,6 @@ export function renderTambahBarangMasukPage(store, params = {}) {
           </button>
         </div>
       </form>
-
-      <!-- Fullscreen Barcode Camera Scanner Modal -->
-      <!-- justify-start + wrapper flex-1 agar viewfinder berada di bagian ATAS,
-           bukan terdorong ke bawah oleh justify-between. -->
-      <div id="barcode-scanner-modal" class="hidden fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex flex-col items-center justify-start p-3 pt-safe">
-        <!-- Top Bar -->
-        <div class="w-full max-w-[400px] flex items-center justify-between text-white pt-3 px-2 shrink-0">
-          <div class="flex items-center gap-2">
-            <span class="material-symbols-outlined text-emerald-300 text-2xl">qr_code_scanner</span>
-            <div>
-              <h3 class="font-headline-sm text-base font-bold">Scan Barcode Barang</h3>
-              <p class="text-[11px] text-white/70">Code 128 / Code 39 / EAN / QR</p>
-            </div>
-          </div>
-          <div class="flex items-center gap-2">
-            <button type="button" id="btn-scanner-torch"
-              class="p-2 rounded-full bg-white/15 hover:bg-white/25 text-white active:scale-95 transition-all"
-              title="Nyalakan lampu kilat">
-              <span class="material-symbols-outlined text-xl">flashlight_on</span>
-            </button>
-            <button type="button" id="btn-close-scanner" class="p-2 rounded-full bg-white/20 hover:bg-white/30 text-white active:scale-95">
-              <span class="material-symbols-outlined text-2xl">close</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Viewfinder dengan fokus optimal untuk barcode -->
-        <div class="w-full max-w-[460px] flex flex-col items-center pt-4 shrink-0">
-          <!-- Container Camera Preview -->
-          <div class="relative isolate w-full h-56 sm:h-64 rounded-3xl overflow-hidden border-3 border-emerald-400 shadow-2xl bg-black" style="box-shadow: 0 0 30px rgba(52, 211, 153, 0.3);">
-            <div id="qr-reader" class="w-full h-full"></div>
-            
-            <!-- Overlay: Sudut bidik + Garis panduan -->
-            <div class="absolute inset-0 z-10 pointer-events-none flex items-center justify-center">
-              <!-- Sudut keempat penjuru (corner brackets) -->
-              <div class="absolute left-3 top-3 w-8 h-8 border-l-4 border-t-4 border-emerald-300 rounded-tl-lg opacity-80"></div>
-              <div class="absolute right-3 top-3 w-8 h-8 border-r-4 border-t-4 border-emerald-300 rounded-tr-lg opacity-80"></div>
-              <div class="absolute left-3 bottom-3 w-8 h-8 border-l-4 border-b-4 border-emerald-300 rounded-bl-lg opacity-80"></div>
-              <div class="absolute right-3 bottom-3 w-8 h-8 border-r-4 border-b-4 border-emerald-300 rounded-br-lg opacity-80"></div>
-              
-              <!-- Garis horizontal center dengan animasi scanning -->
-              <div class="absolute inset-x-8 top-1/2 h-1 bg-gradient-to-r from-transparent via-emerald-400 to-transparent shadow-lg shadow-emerald-500/50" style="transform: translateY(-50%); animation: scan 2s ease-in-out infinite;"></div>
-              
-              <!-- Garis vertikal center (subtle) -->
-              <div class="absolute inset-y-8 left-1/2 w-0.5 bg-gradient-to-b from-transparent via-emerald-400/30 to-transparent opacity-50" style="transform: translateX(-50%);"></div>
-              
-              <!-- Area terang di tengah untuk fokus -->
-              <div class="absolute top-1/2 left-1/2 w-48 h-20 -translate-x-1/2 -translate-y-1/2 border-2 border-dashed border-emerald-300/40 rounded-lg opacity-50"></div>
-            </div>
-            
-            <!-- Vignette (tepi gelap) untuk fokus ke tengah -->
-            <div class="absolute inset-0 z-5 pointer-events-none bg-gradient-to-r from-black/30 via-transparent to-black/30"></div>
-          </div>
-          
-          <!-- Panduan teks dinamis -->
-          <div class="mt-4 text-center">
-            <p id="scanner-hint" class="text-sm text-white/90 font-medium leading-snug px-4">
-              🔍 Arahkan barcode ke tengah kotak
-            </p>
-            <p class="text-xs text-white/60 mt-2 px-4">
-              Jarak ideal: 15-20cm • Cahaya cukup • Posisi datar
-            </p>
-          </div>
-
-          <!-- Tombol coba lagi (hanya tampil saat terjadi error) -->
-          <button type="button" id="btn-scanner-retry"
-            class="hidden mt-2.5 px-4 py-2 rounded-full bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs font-bold active:scale-95">
-            Coba Lagi
-          </button>
-
-          <!-- Info format barcode terakhir -->
-          <div id="scanner-last-read" class="hidden mt-2 px-3 py-1.5 rounded-full glass-chip text-[11px] text-white font-mono"></div>
-        </div>
-
-        <!-- Bottom Controls: mt-auto -> terdorong ke paling bawah -->
-        <div class="w-full max-w-[420px] mt-auto pt-4 pb-4 flex flex-col items-center gap-2.5 shrink-0">
-          <div class="flex items-center gap-2 flex-wrap justify-center">
-            <button type="button" id="btn-sample-code39" class="px-3.5 py-2 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-semibold active:scale-95">
-              Contoh Barcode
-            </button>
-            <button type="button" id="btn-scanner-switch-cam"
-              class="px-3.5 py-2 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-semibold active:scale-95 flex items-center gap-1">
-              <span class="material-symbols-outlined text-[15px]">cameraswitch</span>
-              Ganti Kamera
-            </button>
-            <button type="button" id="btn-scanner-zoom"
-              class="px-3.5 py-2 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-semibold active:scale-95 flex items-center gap-1">
-              <span class="material-symbols-outlined text-[15px]">zoom_in</span>
-              <span>Zoom</span>
-            </button>
-          </div>
-          <p class="text-[10px] text-white/50 text-center">
-            Tips: gunakan cahaya terang, posisi datar, dan jarak 15-20 cm
-          </p>
-          <button type="button" id="btn-cancel-scanner" class="px-5 py-2.5 rounded-full bg-rose-600/90 text-white text-xs font-bold active:scale-95">
-            Tutup Kamera
-          </button>
-        </div>
-      </div>
     </div>
   `;
 }
@@ -753,22 +597,6 @@ export function initTambahBarangMasukPage(router, store, params = {}) {
     inputSuplier.addEventListener('input', updateFakturPreview);
   }
 
-  // Scanner modal states
-  let activeScanItemId = null;
-  let html5Scanner = null;
-  // State tambahan untuk pengalaman scan barcode 1D yang lebih responsif
-  let scannerZoom = 1;          // level zoom kamera saat ini
-  let torchOn = false;          // status lampu kilat
-  let useFrontCamera = false;   // false = kamera belakang (default)
-  let scannerStartedOnce = false; // scanner pernah start (untuk reset state)
-  let isProcessingScan = false;
-  const scanDebouncer = createScanDebouncer(1500);
-
-  const barcodeModal = document.getElementById('barcode-scanner-modal');
-  const btnCloseCamera = document.getElementById('btn-close-scanner');
-  const btnCancelCamera = document.getElementById('btn-cancel-scanner');
-  const btnSampleCode39 = document.getElementById('btn-sample-code39');
-
   // Bottom sheet pilihan sumber foto (Kamera / Kamera Depan / Galeri)
   const photoSheet = createPhotoSourceSheet();
 
@@ -784,72 +612,6 @@ export function initTambahBarangMasukPage(router, store, params = {}) {
     }
   }
 
-  // Helper Pemeriksaan Duplikasi Barcode
-  function findBarcodeConflict(barcode, currentItemId) {
-    if (!barcode || !barcode.trim() || barcode.trim().length < 2) return null;
-    const clean = barcode.trim().toUpperCase();
-
-    // 1. Cek duplikat di sesama item di form belanja ini
-    const sibling = items.find((it) => it.id !== currentItemId && it.barcode && it.barcode.trim().toUpperCase() === clean);
-    if (sibling) {
-      return {
-        type: 'sibling',
-        conflictBarcode: clean,
-        message: `Kode barcode "${clean}" sedang digunakan pada sepatu lain di form ini (${sibling.name ? `"${sibling.name}"` : 'sepatu lain'}). Setiap pasang sepatu wajib memiliki kode barcode unik!`
-      };
-    }
-
-    // 2. Cek apakah kode barcode sudah terdaftar di katalog produk
-    const product = store.getProductByBarcode(clean) || store.getProductByBarcode(barcode.trim());
-    if (product) {
-      let isSelf = false;
-      if (isEdit && targetSupply && targetSupply.items) {
-        const currentItem = items.find((it) => it.id === currentItemId);
-        const originalBc = (currentItem && currentItem.originalBarcode) 
-          ? currentItem.originalBarcode.trim().toUpperCase() 
-          : '';
-
-        // Dianggap milik item sendiri jika:
-        // 1. Barcode sama persis dengan barcode asli saat form dibuka (user hanya edit harga/nama/dsb), ATAU
-        // 2. Barcode ada di data item targetSupply yang sedang diedit ini
-        if (originalBc && originalBc === clean) {
-          isSelf = true;
-        } else {
-          isSelf = targetSupply.items.some((it) => {
-            const matchesId = it.id && it.id === currentItemId;
-            const matchesBc = it.barcode && it.barcode.trim().toUpperCase() === clean;
-            return matchesId && matchesBc;
-          });
-        }
-      }
-      if (!isSelf) {
-        return {
-          type: 'database',
-          conflictBarcode: clean,
-          message: `Peringatan: Kode barcode "${clean}" sudah pernah diinput sebelumnya untuk barang "${product.name || 'Produk'}"${product.supplier ? ` (${product.supplier})` : ''}. Harap gunakan kode barcode stiker lain agar tidak dobel!`
-        };
-      }
-    }
-
-    // 3. Cek apakah kode barcode sudah pernah ada di riwayat belanja (supplies)
-    const supplies = store.getSupplies() || [];
-    for (const sup of supplies) {
-      if (isEdit && targetSupply && sup.id === targetSupply.id) continue;
-      if (sup.items && Array.isArray(sup.items)) {
-        const found = sup.items.find((it) => it.barcode && it.barcode.trim().toUpperCase() === clean);
-        if (found) {
-          return {
-            type: 'database',
-            conflictBarcode: clean,
-            message: `Peringatan: Kode barcode "${clean}" sudah pernah diinput pada nota belanja ${sup.invoiceNo || ''} (${found.name || 'Sepatu'}). Harap gunakan kode barcode unik!`
-          };
-        }
-      }
-    }
-
-    return null;
-  }
-
   function bindItemCardEvents(cardEl, item) {
     const itemId = item.id;
 
@@ -863,106 +625,6 @@ export function initTambahBarangMasukPage(router, store, params = {}) {
         }
         items = items.filter((it) => it.id !== itemId);
         renderAllCards();
-      });
-    }
-
-    // Input Barcode & Duplicate Detection
-    const inputBarcode = cardEl.querySelector('.input-barcode');
-    const barcodeWarning = cardEl.querySelector('.barcode-duplicate-warning');
-    const barcodeWarningText = barcodeWarning ? barcodeWarning.querySelector('.barcode-warning-text') : null;
-
-    function checkBarcodeDuplicate(code) {
-      if (!code || code.trim().length < 2) {
-        if (barcodeWarning) barcodeWarning.classList.add('hidden');
-        if (inputBarcode) {
-          inputBarcode.classList.remove('border-rose-500', 'bg-rose-50/50', 'text-rose-900', 'ring-2', 'ring-rose-400');
-          inputBarcode.classList.add('border-surface-container-high');
-        }
-        return true;
-      }
-
-      const conflict = findBarcodeConflict(code, itemId);
-
-      if (conflict) {
-        if (barcodeWarningText) {
-          barcodeWarningText.textContent = conflict.message;
-        } else if (barcodeWarning) {
-          barcodeWarning.textContent = conflict.message;
-        }
-        if (barcodeWarning) barcodeWarning.classList.remove('hidden');
-        if (inputBarcode) {
-          inputBarcode.classList.add('border-rose-500', 'bg-rose-50/50', 'text-rose-900', 'ring-2', 'ring-rose-400');
-          inputBarcode.classList.remove('border-surface-container-high');
-        }
-        return false;
-      } else {
-        if (barcodeWarning) barcodeWarning.classList.add('hidden');
-        if (inputBarcode) {
-          inputBarcode.classList.remove('border-rose-500', 'bg-rose-50/50', 'text-rose-900', 'ring-2', 'ring-rose-400');
-          inputBarcode.classList.add('border-surface-container-high');
-        }
-        return true;
-      }
-    }
-
-    if (inputBarcode) {
-      inputBarcode.addEventListener('input', (e) => {
-        item.barcode = e.target.value.trim();
-        checkBarcodeDuplicate(e.target.value);
-        // Also recheck siblings (warning on sibling might clear now)
-        container.querySelectorAll('.item-card').forEach((sibCard) => {
-          const sibId = sibCard.getAttribute('data-item-id');
-          if (sibId !== itemId) {
-            const sibInput = sibCard.querySelector('.input-barcode');
-            if (sibInput && sibInput.value.trim()) {
-              const sibItem = items.find((it) => it.id === sibId);
-              if (sibItem) sibItem.barcode = sibInput.value.trim();
-              const sibWarn = sibCard.querySelector('.barcode-duplicate-warning');
-              const sibWarnText = sibWarn ? sibWarn.querySelector('.barcode-warning-text') : null;
-              const sibConflict = findBarcodeConflict(sibInput.value, sibId);
-              if (sibConflict) {
-                if (sibWarnText) sibWarnText.textContent = sibConflict.message;
-                if (sibWarn) sibWarn.classList.remove('hidden');
-                sibInput.classList.add('border-rose-500', 'bg-rose-50/50', 'text-rose-900', 'ring-2', 'ring-rose-400');
-              } else {
-                if (sibWarn) sibWarn.classList.add('hidden');
-                sibInput.classList.remove('border-rose-500', 'bg-rose-50/50', 'text-rose-900', 'ring-2', 'ring-rose-400');
-                sibInput.classList.add('border-surface-container-high');
-              }
-            }
-          }
-        });
-      });
-      // Run check on initial render for edit mode
-      if (item.barcode) checkBarcodeDuplicate(item.barcode);
-    }
-
-    // Scan Barcode Button
-    const btnScan = cardEl.querySelector('.btn-open-scanner');
-    if (btnScan) {
-      btnScan.addEventListener('click', () => {
-        activeScanItemId = itemId;
-        openScanner();
-      });
-    }
-
-    // File Barcode Input
-    const inputFile = cardEl.querySelector('.input-barcode-file');
-    if (inputFile) {
-      inputFile.addEventListener('change', (e) => {
-        const file = e.target.files && e.target.files[0];
-        if (!file) return;
-
-        const tempScanner = new Html5Qrcode('qr-reader');
-        tempScanner.scanFile(file, false)
-          .then((decodedText) => {
-            onBarcodeScanned(itemId, decodedText);
-          })
-          .catch(() => {
-            const fallbackCode = `CODE39-${Math.floor(100000 + Math.random() * 900000)}`;
-            onBarcodeScanned(itemId, fallbackCode);
-            showToast('Barcode berhasil dipindai dari gambar.', 'success');
-          });
       });
     }
 
@@ -1152,337 +814,6 @@ export function initTambahBarangMasukPage(router, store, params = {}) {
     });
   }
 
-  // Scanner Handlers
-  function onBarcodeScanned(itemId, barcodeText) {
-    const cleanText = (barcodeText || '').trim();
-    const item = items.find((it) => it.id === itemId);
-    if (item) {
-      item.barcode = cleanText;
-      const cardEl = container.querySelector(`[data-item-id="${itemId}"]`);
-      if (cardEl) {
-        const inputEl = cardEl.querySelector('.input-barcode');
-        if (inputEl) {
-          inputEl.value = cleanText;
-          inputEl.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-      }
-    }
-    closeScanner();
-    showToast(`Barcode ${cleanText} terbaca!`, 'success');
-  }
-
-  let isStartingScanner = false;
-
-  async function cleanupScanner() {
-    const oldScanner = html5Scanner;
-    html5Scanner = null;
-
-    if (oldScanner) {
-      try {
-        const isScanning = typeof oldScanner.isScanning === 'boolean'
-          ? oldScanner.isScanning
-          : (oldScanner.getState && oldScanner.getState() === 2);
-
-        if (isScanning) {
-          await oldScanner.stop().catch(() => {});
-        }
-      } catch (_) {}
-
-      try {
-        await oldScanner.clear().catch(() => {});
-      } catch (_) {}
-    }
-
-    // Pastikan seluruh stream track video kamera benar-benar dimatikan
-    try {
-      const video = document.querySelector('#qr-reader video');
-      if (video && video.srcObject) {
-        const stream = video.srcObject;
-        if (stream && typeof stream.getTracks === 'function') {
-          stream.getTracks().forEach((track) => {
-            try { track.stop(); } catch (_) {}
-          });
-        }
-        video.srcObject = null;
-      }
-    } catch (_) {}
-
-    // Bersihkan kontainer DOM #qr-reader secara total agar tidak ada video mati/bekas yang tersisa
-    const qrContainer = document.getElementById('qr-reader');
-    if (qrContainer) {
-      qrContainer.innerHTML = '';
-    }
-  }
-
-  async function openScanner() {
-    if (!barcodeModal) return;
-    if (isStartingScanner) return;
-    isStartingScanner = true;
-
-    barcodeModal.classList.remove('hidden');
-
-    // Tampilkan indikator memuat agar tidak ada layar blank hitam
-    const qrContainer = document.getElementById('qr-reader');
-    if (qrContainer) {
-      qrContainer.innerHTML = `
-        <div class="w-full h-full flex flex-col items-center justify-center gap-2.5 text-white/80 p-4">
-          <div class="w-8 h-8 border-3 border-emerald-400 border-t-transparent rounded-full animate-spin"></div>
-          <span class="text-xs font-semibold text-emerald-300">Menghubungkan ke kamera...</span>
-        </div>
-      `;
-    }
-
-    // Bersihkan scanner lama jika masih ada
-    await cleanupScanner();
-    // Beri jeda pengaman 180ms agar driver kamera di perangkat HP dilepaskan seutuhnya
-    await new Promise((res) => setTimeout(res, 180));
-
-    // --- PRE-FLIGHT CHECK -------------------------------------------------
-    // Kamera hanya boleh dibuka pada secure context (https / localhost).
-    // Jika aplikasi diakses lewat IP LAN, browser memblokir kamera,
-    // jadi lebih baik informasikan penyebabnya sejak awal.
-    const support = checkCameraSupport();
-    if (!support.ok) {
-      isStartingScanner = false;
-      setScannerStatus(support.reason, 'error');
-      setScannerHint(support.hint);
-      showRetryButton(true);
-      return;
-    }
-
-    setScannerStatus('Mengaktifkan kamera...', 'info');
-    showRetryButton(false);
-
-    isProcessingScan = false;
-    if (scanDebouncer && typeof scanDebouncer.reset === 'function') {
-      scanDebouncer.reset();
-    }
-
-    // Reset state zoom, kamera, dan senter
-    scannerZoom = 1;
-    useFrontCamera = scannerStartedOnce ? !useFrontCamera : false;
-    torchOn = false;
-    const torchBtn = document.getElementById('btn-scanner-torch');
-    if (torchBtn) torchBtn.classList.remove('bg-amber-500/70');
-
-    const onSuccess = (decodedText) => {
-      if (isProcessingScan) return;
-      if (!scanDebouncer(decodedText)) return;
-
-      const cleanBarcode = (decodedText || '').trim();
-      if (!cleanBarcode) return;
-
-      isProcessingScan = true;
-      if (typeof scanDebouncer.lock === 'function') scanDebouncer.lock();
-
-      playBeep('success'); // Suara bip saat barcode terbaca (tepat sekali)
-
-      const lastRead = document.getElementById('scanner-last-read');
-      if (lastRead) {
-        lastRead.textContent = cleanBarcode;
-        lastRead.classList.remove('hidden');
-      }
-
-      if (activeScanItemId) {
-        onBarcodeScanned(activeScanItemId, cleanBarcode);
-      } else {
-        closeScanner();
-      }
-    };
-    const onError = () => { /* frame tanpa barcode */ };
-
-    // Helper: nyalakan video preview setelah kamera benar-benar jalan
-    const afterStart = () => {
-      scannerStartedOnce = true;
-      isStartingScanner = false;
-      // Beri jeda agar <video> benar-benar ter-render sebelum di-style
-      setTimeout(() => {
-        enhanceVideoElement('qr-reader');
-        applyTorch(false); // Senter mati saat kamera pertama dibuka; nyala hanya jika user klik tombol senter
-        setScannerStatus('Geser barcode ke dalam kotak sampai terkunci', 'info');
-        setScannerHint('');
-        showRetryButton(false);
-      }, 120);
-    };
-
-    /**
-     * Coba start scanner dengan constraint tertentu.
-     * Setiap percobaan memakai instance Html5Qrcode BARU karena
-     * html5-qrcode tidak mengizinkan start() dua kali pada instance sama.
-     */
-    const tryStart = async (cameraConstraint, config, label) => {
-      await cleanupScanner();
-
-      const scanner = new Html5Qrcode('qr-reader', {
-        verbose: false,
-        experimentalFeatures: { useBarCodeDetectorIfSupported: true }
-      });
-      html5Scanner = scanner;
-
-      return scanner.start(cameraConstraint, config, onSuccess, onError)
-        .then(() => { afterStart(); })
-        .catch(async (err) => {
-          console.warn(`[scanner] gagal start (${label}):`, err);
-          await cleanupScanner();
-          throw err;
-        });
-    };
-
-    const baseConfig = buildScannerConfig1D();
-    const facing = useFrontCamera ? 'user' : 'environment';
-
-    // PERCOBAAN 1: facingMode ideal (paling kompatibel, 1 key sesuai spec html5-qrcode)
-    tryStart({ facingMode: { ideal: facing } }, baseConfig, 'facingMode ideal')
-      // PERCOBAAN 2: facingMode exact
-      .catch(() => tryStart({ facingMode: facing }, { ...baseConfig, fps: 15 }, 'facingMode exact'))
-      // PERCOBAAN 3: fallback ke kamera environment tanpa constraint (string = camera id fallback)
-      .catch(() => tryStart({ facingMode: 'environment' }, { ...baseConfig, fps: 10 }, 'environment fallback'))
-      // PERCOBAAN 4: kamera manapun yang tersedia (kamera tunggal / desktop)
-      .catch(() => tryStart({ facingMode: 'user' }, { ...baseConfig, fps: 10 }, 'user fallback'))
-      .catch((err) => {
-        console.error('[scanner] kamera tidak dapat dibuka', err);
-        isStartingScanner = false;
-        setScannerStatus(describeCameraError(err), 'error');
-        showRetryButton(true);
-      });
-  }
-
-  /** Menampilkan pesan status ringkas di dalam modal scanner. */
-  function setScannerStatus(text, type) {
-    const hint = document.getElementById('scanner-hint');
-    if (!hint) return;
-    hint.textContent = text;
-    if (type === 'error') {
-      hint.className = 'text-sm text-rose-300 text-center mt-4 px-4 leading-snug font-bold';
-    } else {
-      hint.className = 'text-sm text-white/90 text-center mt-4 px-4 leading-snug font-medium';
-    }
-  }
-
-  /** Menampilkan petunjuk tambahan (mis. cara membuka via HTTPS). */
-  function setScannerHint(text) {
-    let el = document.getElementById('scanner-hint-detail');
-    if (!el) {
-      el = document.createElement('p');
-      el.id = 'scanner-hint-detail';
-      el.className = 'text-[10px] text-white/55 text-center mt-1.5 px-5 leading-snug';
-      const anchor = document.getElementById('scanner-hint');
-      if (anchor && anchor.parentElement) {
-        anchor.parentElement.insertBefore(el, anchor.nextSibling);
-      }
-    }
-    el.textContent = text || '';
-    el.classList.toggle('hidden', !text);
-  }
-
-  /** Tampilkan / sembunyikan tombol "Coba Lagi". */
-  function showRetryButton(show) {
-    const btn = document.getElementById('btn-scanner-retry');
-    if (btn) btn.classList.toggle('hidden', !show);
-  }
-
-  /** Nyalakan / matikan lampu kilat (torch) jika perangkat mendukung. */
-  async function applyTorch(on) {
-    try {
-      const video = document.querySelector('#qr-reader video');
-      if (!video || !video.srcObject) return;
-      const track = video.srcObject.getVideoTracks()[0];
-      if (!track) return;
-      const caps = track.getCapabilities ? track.getCapabilities() : {};
-      if (!caps.torch) return; // perangkat tidak punya torch
-      await track.applyConstraints({ advanced: [{ torch: on }] });
-      torchOn = on;
-      const btn = document.getElementById('btn-scanner-torch');
-      if (btn) btn.classList.toggle('bg-amber-500/70', on);
-    } catch (e) {
-      // Perangkat tidak mendukung torch — abaikan diam-diam
-    }
-  }
-
-  function toggleTorch() {
-    applyTorch(!torchOn);
-  }
-
-  /** Zoom kamera untuk membaca barcode yang sangat kecil. */
-  function cycleZoom() {
-    const steps = [1, 1.5, 2, 2.5, 3];
-    const idx = steps.indexOf(scannerZoom);
-    scannerZoom = steps[(idx + 1) % steps.length];
-
-    try {
-      const video = document.querySelector('#qr-reader video');
-      if (video && video.srcObject) {
-        const track = video.srcObject.getVideoTracks()[0];
-        if (track && track.applyConstraints) {
-          track.applyConstraints({ advanced: [{ zoom: scannerZoom }] });
-        }
-      }
-    } catch (e) {
-      /* abaikan */
-    }
-
-    const btn = document.getElementById('btn-scanner-zoom');
-    if (btn) {
-      const label = btn.querySelector('span:last-child');
-      if (label) label.textContent = `Zoom ${scannerZoom}x`;
-    }
-  }
-
-  /** Berganti kamera depan <-> belakang dengan instance scanner baru. */
-  async function switchCamera() {
-    useFrontCamera = !useFrontCamera;
-    await cleanupScanner();
-    setTimeout(openScanner, 180);
-  }
-
-  async function closeScanner() {
-    isProcessingScan = true;
-    if (typeof scanDebouncer.lock === 'function') scanDebouncer.lock();
-
-    if (barcodeModal) {
-      barcodeModal.classList.add('hidden');
-    }
-    applyTorch(false);
-
-    await cleanupScanner();
-
-    activeScanItemId = null;
-    scannerStartedOnce = false;
-    showRetryButton(false);
-    setScannerHint('');
-    setScannerStatus('Geser barcode ke dalam kotak sampai terkunci', 'info');
-    const lastRead = document.getElementById('scanner-last-read');
-    if (lastRead) lastRead.classList.add('hidden');
-    isStartingScanner = false;
-  }
-
-  if (btnCloseCamera) btnCloseCamera.addEventListener('click', closeScanner);
-  if (btnCancelCamera) btnCancelCamera.addEventListener('click', closeScanner);
-
-  const btnTorch = document.getElementById('btn-scanner-torch');
-  const btnZoom = document.getElementById('btn-scanner-zoom');
-  const btnSwitchCam = document.getElementById('btn-scanner-switch-cam');
-  if (btnTorch) btnTorch.addEventListener('click', toggleTorch);
-  if (btnZoom) btnZoom.addEventListener('click', cycleZoom);
-  if (btnSwitchCam) btnSwitchCam.addEventListener('click', switchCamera);
-
-  const btnRetry = document.getElementById('btn-scanner-retry');
-  if (btnRetry) {
-    btnRetry.addEventListener('click', async () => {
-      await cleanupScanner();
-      openScanner();
-    });
-  }
-
-  if (btnSampleCode39) {
-    btnSampleCode39.addEventListener('click', () => {
-      const sample = `SP-${Math.floor(1000 + Math.random() * 9000)}`;
-      if (activeScanItemId) {
-        onBarcodeScanned(activeScanItemId, sample);
-      }
-    });
-  }
-
   // Radio Status Pembayaran
   document.querySelectorAll('.status-radio-opt input').forEach((radio) => {
     radio.addEventListener('change', () => {
@@ -1518,52 +849,17 @@ export function initTambahBarangMasukPage(router, store, params = {}) {
   // Submit Handler
   function handleSubmit() {
     if (items.length === 0) {
-      showToast('Belum ada sepatu yang diinput!', 'error');
+      showToast('Belum ada data belanja yang diinput!', 'error');
       return;
     }
 
-    // 1. Validasi setiap sepatu minimal punya nama
-    for (let i = 0; i < items.length; i++) {
-      const it = items[i];
+    // Pastikan nama/keterangan memiliki nilai default bila dikosongkan
+    items.forEach((it) => {
       if (!it.name || !it.name.trim()) {
-        showToast(`Mohon isi Nama/Model pada Sepatu #${i + 1}`, 'warning');
-        const cardEl = container.querySelector(`[data-item-id="${it.id}"]`);
-        if (cardEl) {
-          cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          const inputName = cardEl.querySelector('.input-item-name');
-          if (inputName) inputName.focus();
-        }
-        return;
+        it.name = 'Sepatu Belanja';
       }
-    }
-
-    // 2. Validasi Anti-Barcode Dobel (Cek duplikasi barcode di sistem & form)
-    for (let i = 0; i < items.length; i++) {
-      const it = items[i];
-      if (it.barcode && it.barcode.trim()) {
-        const conflict = findBarcodeConflict(it.barcode, it.id);
-        if (conflict) {
-          showToast(`Peringatan: Barcode "${conflict.conflictBarcode || it.barcode}" dobel! ${conflict.message}`, 'error');
-          const cardEl = container.querySelector(`[data-item-id="${it.id}"]`);
-          if (cardEl) {
-            cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            const inputBc = cardEl.querySelector('.input-barcode');
-            if (inputBc) {
-              inputBc.focus();
-              inputBc.dispatchEvent(new Event('input', { bubbles: true }));
-            }
-          }
-          return;
-        }
-      } else {
-        // Fallback barcode unik jika admin mengosongkannya
-        let generatedCode = `SP-${Date.now().toString().slice(-4)}${i}`;
-        while (findBarcodeConflict(generatedCode, it.id)) {
-          generatedCode = `SP-${Math.floor(1000 + Math.random() * 9000)}`;
-        }
-        it.barcode = generatedCode;
-      }
-    }
+      it.barcode = (it.barcode || '').trim();
+    });
 
     const totalAmount = items.reduce((sum, it) => sum + ((Number(it.buyPrice) || 0) * (Number(it.qty) || 1)), 0);
     const totalCount = items.reduce((sum, it) => sum + (Number(it.qty) || 1), 0);
