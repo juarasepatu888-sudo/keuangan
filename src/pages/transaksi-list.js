@@ -273,6 +273,28 @@ export function initTransaksiListPage(router, store, initialFilter = 'all', isAd
     phoneFrame.appendChild(modal);
   }
 
+  // Lightbox preview foto bukti transaksi / foto sepatu
+  let photoLightbox = document.getElementById('trx-photo-lightbox');
+  if (photoLightbox && photoLightbox.parentElement !== phoneFrame) {
+    photoLightbox.remove();
+    photoLightbox = null;
+  }
+  if (!photoLightbox) {
+    photoLightbox = document.createElement('div');
+    photoLightbox.id = 'trx-photo-lightbox';
+    photoLightbox.className = 'hidden fixed inset-0 z-[120] bg-black/90 backdrop-blur-sm flex flex-col items-center justify-center p-4';
+    photoLightbox.innerHTML = `
+      <div class="w-full max-w-[420px] flex items-center justify-between text-white mb-3">
+        <span id="trx-lightbox-title" class="text-sm font-bold truncate">Foto Transaksi</span>
+        <button type="button" id="btn-close-trx-lightbox" class="p-2 rounded-full bg-white/15 hover:bg-white/25 text-white active:scale-95">
+          <span class="material-symbols-outlined text-[20px]">close</span>
+        </button>
+      </div>
+      <img id="trx-lightbox-img" src="" alt="Preview" class="max-w-full max-h-[75vh] rounded-2xl object-contain border border-white/20 shadow-2xl" />
+    `;
+    phoneFrame.appendChild(photoLightbox);
+  }
+
   let currentFilter = initialFilter;
   let searchQuery = '';
   // Transaksi yang sedang dibuka breakdown-nya (agar tetap terbuka saat pencarian/filter berubah)
@@ -303,8 +325,8 @@ export function initTransaksiListPage(router, store, initialFilter = 'all', isAd
                 data-trx-id="${trx.id}"
               />
             ` : ''}
-            ${trx.photo ? `
-              <img src="${trx.photo}" alt="Foto" class="w-8 h-8 rounded-lg object-cover shrink-0 border border-surface-container-high shadow-xs" />
+            ${(trx.receiptPhoto || trx.shoePhoto || trx.photo) ? `
+              <img src="${trx.receiptPhoto || trx.shoePhoto || trx.photo}" alt="Foto" data-preview-photo="${trx.receiptPhoto || trx.shoePhoto || trx.photo}" data-preview-title="${trx.receiptPhoto ? 'Bukti Transaksi' : 'Foto Sepatu'}" class="w-8 h-8 rounded-lg object-cover shrink-0 border border-surface-container-high shadow-xs cursor-pointer" />
             ` : `
               <div class="w-8 h-8 rounded-lg ${isMasuk ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'} flex items-center justify-center shrink-0">
                 <span class="material-symbols-outlined text-[16px]">${isMasuk ? 'arrow_downward' : 'arrow_upward'}</span>
@@ -516,6 +538,23 @@ export function initTransaksiListPage(router, store, initialFilter = 'all', isAd
                 </div>
               </div>
             `).join('')}
+          </div>
+        ` : ''}
+
+        ${(trx.receiptPhoto || trx.shoePhoto) ? `
+          <div class="flex items-center gap-2 pt-0.5 flex-wrap">
+            ${trx.receiptPhoto ? `
+              <button type="button" data-preview-photo="${trx.receiptPhoto}" data-preview-title="Bukti Transaksi • ${trx.title}" class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg glass-panel border border-white/20 text-[10px] font-semibold text-on-surface hover:border-primary/50 active:scale-95 transition-all">
+                <img src="${trx.receiptPhoto}" alt="Bukti" class="w-5 h-5 rounded object-cover" />
+                <span>Bukti Transaksi</span>
+              </button>
+            ` : ''}
+            ${trx.shoePhoto ? `
+              <button type="button" data-preview-photo="${trx.shoePhoto}" data-preview-title="Foto Sepatu • ${trx.title}" class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg glass-panel border border-white/20 text-[10px] font-semibold text-on-surface hover:border-primary/50 active:scale-95 transition-all">
+                <img src="${trx.shoePhoto}" alt="Sepatu" class="w-5 h-5 rounded object-cover" />
+                <span>Foto Sepatu</span>
+              </button>
+            ` : ''}
           </div>
         ` : ''}
       </div>
@@ -930,6 +969,25 @@ export function initTransaksiListPage(router, store, initialFilter = 'all', isAd
   }
 
   document.addEventListener('click', (e) => {
+    const previewTrigger = e.target && e.target.closest ? e.target.closest('[data-preview-photo]') : null;
+    if (previewTrigger) {
+      e.stopPropagation();
+      const src = previewTrigger.getAttribute('data-preview-photo');
+      const title = previewTrigger.getAttribute('data-preview-title') || 'Foto Transaksi';
+      const lb = document.getElementById('trx-photo-lightbox');
+      const lbImg = document.getElementById('trx-lightbox-img');
+      const lbTitle = document.getElementById('trx-lightbox-title');
+      if (lb && lbImg && src) {
+        lbImg.src = src;
+        if (lbTitle) lbTitle.textContent = title;
+        lb.classList.remove('hidden');
+      }
+      return;
+    }
+    if (e.target && (e.target.id === 'trx-photo-lightbox' || e.target.id === 'btn-close-trx-lightbox' || (e.target.closest && e.target.closest('#btn-close-trx-lightbox')))) {
+      const lb = document.getElementById('trx-photo-lightbox');
+      if (lb) lb.classList.add('hidden');
+    }
     if (e.target && e.target.id === 'add-item-modal-backdrop') closeAddItemModal();
     if (e.target && (e.target.id === 'btn-close-add-item-modal' || e.target.closest('#btn-close-add-item-modal'))) closeAddItemModal();
     if (e.target && (e.target.id === 'btn-open-full-edit-from-modal' || e.target.closest('#btn-open-full-edit-from-modal'))) {

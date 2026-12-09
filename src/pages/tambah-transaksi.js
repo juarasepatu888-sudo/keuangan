@@ -3,6 +3,7 @@ import { renderHeader, bindHeaderEvents } from '../components/header.js';
 import { showToast } from '../components/toast.js';
 import { compressImageFile } from '../utils/image.js';
 import { getLocalDateString } from '../utils/date.js';
+import { createPhotoSourceSheet } from '../components/photo-source-sheet.js';
 
 const KATEGORI_KELUAR = [
   { label: 'BIAYA FO SHP', desc: 'Free Ongkir Shopee', icon: 'local_shipping' },
@@ -17,6 +18,44 @@ const KATEGORI_KELUAR = [
 ];
 
 function genItemId() { return 'sale-item-' + Date.now() + '-' + Math.floor(Math.random() * 9999); }
+
+/** Render satu slot kamera foto (dipakai ulang untuk Bukti Transaksi & Foto Sepatu). */
+function renderPhotoSlotCard({ groupId, title, subtitle, icon, photoUrl }) {
+  const hasPhoto = Boolean(photoUrl);
+  return `
+    <div class="flex flex-col gap-1.5 glass-panel p-2.5 rounded-xl border border-white/10" data-photo-group="${groupId}">
+      <div class="flex items-center justify-between gap-1">
+        <label class="font-label-md text-[11px] text-on-surface font-bold flex items-center gap-1 truncate">
+          <span class="material-symbols-outlined text-primary text-[15px] shrink-0">${icon}</span>
+          <span class="truncate">${title}</span>
+        </label>
+      </div>
+      <span class="text-[9px] text-on-surface-variant -mt-1 truncate">${subtitle}</span>
+
+      <input type="file" class="input-photo-file input-photo-camera hidden" accept="image/*" capture="environment" />
+      <input type="file" class="input-photo-file input-photo-front hidden" accept="image/*" capture="user" />
+      <input type="file" class="input-photo-file input-photo-gallery hidden" accept="image/*" />
+
+      <div data-photo-trigger="${groupId}" class="photo-placeholder-box ${hasPhoto ? 'hidden' : ''} w-full py-4 px-2 rounded-xl border-2 border-dashed border-white/25 hover:border-primary/60 bg-black/15 cursor-pointer flex flex-col items-center justify-center gap-1 text-center transition-all active:scale-[0.98]">
+        <div class="w-9 h-9 rounded-full glass-chip flex items-center justify-center text-primary">
+          <span class="material-symbols-outlined text-[20px]">add_a_photo</span>
+        </div>
+        <span class="font-label-md text-[11px] font-bold text-on-surface mt-0.5">Buka Kamera</span>
+        <span class="text-[9px] text-on-surface-variant leading-tight">Kamera / Galeri</span>
+      </div>
+
+      <div class="photo-preview-box ${hasPhoto ? '' : 'hidden'} relative rounded-xl overflow-hidden border border-white/40 bg-black/20">
+        <img class="photo-preview-img w-full h-32 object-cover object-center" src="${photoUrl || ''}" alt="${title}" />
+        <div class="absolute bottom-1.5 left-1.5 right-1.5 flex items-center justify-between p-1.5 rounded-lg bg-black/70 backdrop-blur-md text-white">
+          <button type="button" data-photo-trigger="${groupId}" class="px-2 py-0.5 rounded bg-white/20 hover:bg-white/30 text-[10px] font-semibold active:scale-95 select-none">Ganti</button>
+          <button type="button" class="btn-remove-slot-photo p-1 rounded bg-rose-600/85 hover:bg-rose-700 text-white active:scale-95" title="Hapus Foto">
+            <span class="material-symbols-outlined text-[14px]">delete</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+}
 
 function renderSaleItemCard(item, index, totalItems) {
   const num = index + 1;
@@ -154,7 +193,12 @@ export function renderTambahTransaksiPage(store, params = {}) {
   const defaultKeterangan = existingTrx ? (existingTrx.title || existingTrx.keterangan || '') : '';
   const defaultCategory = existingTrx ? (existingTrx.category || KATEGORI_KELUAR[0].label) : KATEGORI_KELUAR[0].label;
   const defaultNominalKeluar = (existingTrx && existingTrx.type === 'keluar') ? formatRupiah(existingTrx.amount, '') : '';
-  const defaultPhoto = existingTrx ? (existingTrx.photo || '') : '';
+  const defaultReceiptPhoto = existingTrx
+    ? (existingTrx.receiptPhoto || (existingTrx.type === 'keluar' ? existingTrx.photo : '') || '')
+    : '';
+  const defaultShoePhoto = existingTrx
+    ? (existingTrx.shoePhoto || (existingTrx.items && existingTrx.items[0] && existingTrx.items[0].photo) || '')
+    : '';
   const defaultDate = existingTrx ? (existingTrx.date || getLocalDateString()) : getLocalDateString();
   const defaultNota = existingTrx ? (existingTrx.nota || '') : '';
   const supplies = store.getSupplies ? store.getSupplies() : [];
@@ -370,27 +414,32 @@ export function renderTambahTransaksiPage(store, params = {}) {
  <button type="button" id="btn-denom-reset" class="shrink-0 px-2.5 py-1.5 rounded-lg glass-chip text-on-surface-variant font-label-sm text-xs active:scale-95">Reset</button>
             </div>
           </div>
- <div class="glass-card glass-sheen rounded-2xl p-4 flex flex-col gap-2">
-            <div class="flex items-center justify-between">
-              <label class="font-label-md text-xs text-on-surface font-bold flex items-center gap-1.5"><span class="material-symbols-outlined text-rose-700 text-[18px]">receipt_long</span><span>Foto Bukti Transaksi</span></label>
-              <span class="font-label-sm text-[10px] text-on-surface-variant">Screenshot / Struk</span>
-            </div>
-            <input type="file" id="input-keluar-photo" accept="image/*" class="hidden" />
- <label for="input-keluar-photo" id="keluar-photo-placeholder" class="${defaultPhoto ? 'hidden' : ''} w-full p-4 rounded-2xl border-2 border-dashed hover:border-rose-400 glass-panel cursor-pointer flex flex-col items-center justify-center gap-1.5 text-center transition-all active:scale-[0.99]">
-              <div class="w-12 h-12 rounded-full bg-rose-100 text-rose-800 flex items-center justify-center shadow-inner"><span class="material-symbols-outlined text-2xl">add_photo_alternate</span></div>
-              <span class="font-label-md text-xs font-bold text-on-surface mt-1">Unggah Screenshot / Foto Bukti Transfer</span>
-              <span class="font-body-sm text-[11px] text-on-surface-variant">Ketuk untuk memilih screenshot m-banking atau foto struk</span>
+        </div>
+
+        <!-- 2 FITUR KAMERA: Bukti Transaksi & Foto Sepatu (Berlaku untuk Kas Masuk & Kas Keluar) -->
+        <div class="glass-card glass-sheen rounded-2xl p-3.5 flex flex-col gap-2.5">
+          <div class="flex items-center justify-between">
+            <label class="font-label-md text-xs text-on-surface font-bold flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-primary text-[18px]">photo_camera</span>
+              <span>Dokumentasi Kamera</span>
             </label>
-            <div id="keluar-photo-preview-box" class="${defaultPhoto ? '' : 'hidden'} relative rounded-2xl overflow-hidden border border-white/70 bg-black/5">
-              <img id="keluar-photo-preview-img" src="${defaultPhoto}" alt="Bukti Transfer" class="w-full h-44 object-cover object-center" />
-              <div class="absolute bottom-2 left-2 right-2 flex items-center justify-between p-2 rounded-xl bg-black/60 backdrop-blur-md text-white">
-                <span class="font-label-sm text-[11px] font-semibold flex items-center gap-1"><span class="material-symbols-outlined text-[16px] text-emerald-400">check_circle</span><span>SS Transfer Terlampir</span></span>
-                <div class="flex items-center gap-1.5">
-                  <label for="input-keluar-photo" id="btn-retake-keluar-photo" class="cursor-pointer px-2.5 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-xs font-semibold active:scale-95 select-none">Ganti</label>
-                  <button type="button" id="btn-remove-keluar-photo" class="p-1 rounded-lg bg-rose-600/80 hover:bg-rose-700 text-white active:scale-95"><span class="material-symbols-outlined text-[16px]">delete</span></button>
-                </div>
-              </div>
-            </div>
+            <span class="font-label-sm text-[10px] text-on-surface-variant">Opsional (2 Kamera)</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            ${renderPhotoSlotCard({
+              groupId: 'trx-receipt',
+              title: 'Bukti Transaksi',
+              subtitle: 'Struk / SS Transfer',
+              icon: 'receipt_long',
+              photoUrl: defaultReceiptPhoto
+            })}
+            ${renderPhotoSlotCard({
+              groupId: 'trx-shoe',
+              title: 'Foto Sepatu',
+              subtitle: 'Dokumentasi Barang',
+              icon: 'photo_camera',
+              photoUrl: defaultShoePhoto
+            })}
           </div>
         </div>
 
@@ -410,7 +459,13 @@ export function initTambahTransaksiPage(router, store, params = {}) {
   const existingTrx = isEditMode ? store.getTransactionById(editId) : null;
   let currentType = existingTrx ? existingTrx.type : (params.type === 'keluar' ? 'keluar' : 'masuk');
   let selectedKategoriKeluar = (existingTrx && existingTrx.category) || KATEGORI_KELUAR[0].label;
-  let keluarPhotoDataUrl = (existingTrx && existingTrx.photo) || null;
+  let receiptPhotoDataUrl = existingTrx
+    ? (existingTrx.receiptPhoto || (existingTrx.type === 'keluar' ? existingTrx.photo : null) || null)
+    : null;
+  let shoePhotoDataUrl = existingTrx
+    ? (existingTrx.shoePhoto || (existingTrx.items && existingTrx.items[0] && existingTrx.items[0].photo) || null)
+    : null;
+  const photoSheet = createPhotoSourceSheet();
   const stockReportInit = store.getRealtimeStockReport ? store.getRealtimeStockReport({ excludeTrxId: isEditMode ? editId : null }) : { summary: {} };
   const globalSisaPasang = Number(stockReportInit.summary?.totalSisaPasang) || 0;
 
@@ -806,42 +861,59 @@ export function initTambahTransaksiPage(router, store, params = {}) {
     });
   });
 
-  const keluarPhotoInput = document.getElementById('input-keluar-photo');
-  const keluarPlaceholder = document.getElementById('keluar-photo-placeholder');
-  const keluarPreviewBox = document.getElementById('keluar-photo-preview-box');
-  const keluarPreviewImg = document.getElementById('keluar-photo-preview-img');
-  // Foto dibuka native via <label for="input-keluar-photo"> agar andal di browser HP / WebView
-  const btnRemoveKP = document.getElementById('btn-remove-keluar-photo');
-  if (btnRemoveKP) {
-    btnRemoveKP.addEventListener('click', () => {
-      keluarPhotoDataUrl = null;
-      if (keluarPhotoInput) keluarPhotoInput.value = '';
-      if (keluarPreviewImg) keluarPreviewImg.src = '';
-      if (keluarPreviewBox) keluarPreviewBox.classList.add('hidden');
-      if (keluarPlaceholder) keluarPlaceholder.classList.remove('hidden');
-      showToast('Foto bukti transfer dihapus.', 'info');
-    });
-  }
-  if (keluarPhotoInput) {
-    keluarPhotoInput.addEventListener('change', (e) => {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-      // Reset value agar memilih file yang sama lagi tetap memicu event change
-      keluarPhotoInput.value = '';
+  // Bind 2 Fitur Kamera: Bukti Transaksi & Foto Sepatu
+  function bindPhotoSlot(groupId, sheetTitle, onSetPhoto) {
+    const groupEl = document.querySelector(`[data-photo-group="${groupId}"]`);
+    if (!groupEl) return;
 
-      // Kompres foto agar tidak melampaui kuota penyimpanan browser
-      compressImageFile(file).then((dataUrl) => {
-        keluarPhotoDataUrl = dataUrl;
-        if (keluarPreviewImg) keluarPreviewImg.src = keluarPhotoDataUrl;
-        if (keluarPlaceholder) keluarPlaceholder.classList.add('hidden');
-        if (keluarPreviewBox) keluarPreviewBox.classList.remove('hidden');
-        showToast('Bukti transfer berhasil dilampirkan!', 'success');
-      }).catch((err) => {
-        console.warn('Gagal memproses foto', err);
-        showToast('Foto gagal diproses. Coba pilih foto lain.', 'error');
+    const placeholder = groupEl.querySelector('.photo-placeholder-box');
+    const previewBox = groupEl.querySelector('.photo-preview-box');
+    const previewImg = groupEl.querySelector('.photo-preview-img');
+    const btnRemove = groupEl.querySelector('.btn-remove-slot-photo');
+
+    groupEl.querySelectorAll('[data-photo-trigger]').forEach((trigger) => {
+      trigger.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        photoSheet.open(groupId, sheetTitle);
+      });
+    });
+
+    if (btnRemove) {
+      btnRemove.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onSetPhoto(null);
+        if (previewImg) previewImg.src = '';
+        if (previewBox) previewBox.classList.add('hidden');
+        if (placeholder) placeholder.classList.remove('hidden');
+        groupEl.querySelectorAll('.input-photo-file').forEach((inp) => { inp.value = ''; });
+        showToast(`${sheetTitle} dihapus.`, 'info');
+      });
+    }
+
+    groupEl.querySelectorAll('.input-photo-file').forEach((input) => {
+      input.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        input.value = '';
+
+        compressImageFile(file).then((dataUrl) => {
+          onSetPhoto(dataUrl);
+          if (previewImg) previewImg.src = dataUrl;
+          if (placeholder) placeholder.classList.add('hidden');
+          if (previewBox) previewBox.classList.remove('hidden');
+          showToast(`${sheetTitle} berhasil dilampirkan!`, 'success');
+        }).catch((err) => {
+          console.warn('Gagal memproses foto:', err);
+          showToast('Foto gagal diproses. Coba pilih foto lain.', 'error');
+        });
       });
     });
   }
+
+  bindPhotoSlot('trx-receipt', 'Foto Bukti Transaksi', (val) => { receiptPhotoDataUrl = val; });
+  bindPhotoSlot('trx-shoe', 'Foto Sepatu', (val) => { shoePhotoDataUrl = val; });
 
   const inputNominal = document.getElementById('input-nominal');
   if (inputNominal) { inputNominal.addEventListener('input', () => { const raw = parseRupiah(inputNominal.value); inputNominal.value = formatRupiah(raw, ''); }); }
@@ -929,8 +1001,10 @@ export function initTambahTransaksiPage(router, store, params = {}) {
           barcode: null,
           productName: primaryProduct ? primaryProduct.name : null,
           kondisi: 'Bagus',
-          photo: null,
-          items: validItems.map((it) => {
+          receiptPhoto: receiptPhotoDataUrl || null,
+          shoePhoto: shoePhotoDataUrl || null,
+          photo: receiptPhotoDataUrl || shoePhotoDataUrl || null,
+          items: validItems.map((it, idx) => {
             const q = Number(it.qty) || 1;
             const tot = Number(it.totalPrice) || 0;
             return {
@@ -941,7 +1015,7 @@ export function initTambahTransaksiPage(router, store, params = {}) {
               price: q > 0 ? Math.round(tot / q) : tot,
               qty: q,
               isTotalPrice: true,
-              photo: null
+              photo: idx === 0 ? (shoePhotoDataUrl || null) : null
             };
           }),
           itemCount: totalQty
@@ -986,7 +1060,9 @@ export function initTambahTransaksiPage(router, store, params = {}) {
           title: keteranganKeluar,
           keterangan: keteranganKeluar,
           nota: fakturNota || (existingTrx ? existingTrx.nota : null),
-          photo: keluarPhotoDataUrl || (existingTrx ? existingTrx.photo : null)
+          receiptPhoto: receiptPhotoDataUrl || null,
+          shoePhoto: shoePhotoDataUrl || null,
+          photo: receiptPhotoDataUrl || shoePhotoDataUrl || null
         };
         if (isEditMode) {
           store.updateTransaction(editId, keluarData);

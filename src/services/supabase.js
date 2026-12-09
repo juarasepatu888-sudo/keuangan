@@ -220,7 +220,12 @@ export function subscribeToStateChanges(onUpdate, getLocalUpdatedAt) {
  */
 function stripPhotosForSync(data) {
   const clone = JSON.parse(JSON.stringify(data || {}));
-  const del = (it) => { if (it && typeof it === 'object' && it.photo) delete it.photo; };
+  const del = (it) => {
+    if (!it || typeof it !== 'object') return;
+    if (it.photo) delete it.photo;
+    if (it.receiptPhoto) delete it.receiptPhoto;
+    if (it.shoePhoto) delete it.shoePhoto;
+  };
   (clone.transactions || []).forEach((t) => {
     del(t);
     if (Array.isArray(t.items)) t.items.forEach(del);

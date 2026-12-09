@@ -140,6 +140,17 @@ class Store {
         if (it.barcode && it.photo) photoMap.set(`supply-item:${it.barcode}`, it.photo);
       });
     });
+    // Kumpulkan foto dari transactions lokal (bukti transaksi & foto sepatu)
+    const trxPhotoMap = new Map();
+    (local.transactions || []).forEach((t) => {
+      if (t.id && (t.photo || t.receiptPhoto || t.shoePhoto)) {
+        trxPhotoMap.set(t.id, {
+          photo: t.photo || null,
+          receiptPhoto: t.receiptPhoto || null,
+          shoePhoto: t.shoePhoto || null
+        });
+      }
+    });
 
     // Pasang foto ke state remote
     const merged = JSON.parse(JSON.stringify(remoteState));
@@ -150,6 +161,14 @@ class Store {
       (s.items || []).forEach((it) => {
         if (it.barcode && !it.photo) it.photo = photoMap.get(`supply-item:${it.barcode}`) || null;
       });
+    });
+    (merged.transactions || []).forEach((t) => {
+      const saved = t.id ? trxPhotoMap.get(t.id) : null;
+      if (saved) {
+        if (!t.photo && saved.photo) t.photo = saved.photo;
+        if (!t.receiptPhoto && saved.receiptPhoto) t.receiptPhoto = saved.receiptPhoto;
+        if (!t.shoePhoto && saved.shoePhoto) t.shoePhoto = saved.shoePhoto;
+      }
     });
 
     return merged;

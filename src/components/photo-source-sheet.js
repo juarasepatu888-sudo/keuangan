@@ -44,8 +44,10 @@ export function createPhotoSourceSheet() {
     currentItemId = null;
   }
 
-  function openSheet(itemId) {
+  function openSheet(itemId, customTitle = '') {
     currentItemId = itemId;
+    const titleEl = sheet.querySelector('#photo-sheet-title');
+    if (titleEl) titleEl.textContent = customTitle || 'Ambil Foto Barang';
     sheet.classList.remove('hidden');
   }
 
@@ -55,7 +57,8 @@ export function createPhotoSourceSheet() {
    */
   function triggerInput(source) {
     if (!currentItemId) return;
-    const cardEl = document.querySelector(`.item-card[data-item-id="${currentItemId}"]`);
+    const cardEl = document.querySelector(`.item-card[data-item-id="${currentItemId}"]`)
+      || document.querySelector(`[data-photo-group="${currentItemId}"]`);
     if (!cardEl) return;
 
     let input = null;
@@ -108,7 +111,7 @@ function buildSheetHtml() {
             <span class="material-symbols-outlined text-[20px]">add_a_photo</span>
           </div>
           <div>
-            <h3 class="font-bold text-sm text-on-surface">Ambil Foto Barang</h3>
+            <h3 id="photo-sheet-title" class="font-bold text-sm text-on-surface">Ambil Foto Barang</h3>
             <p class="text-[11px] text-on-surface-variant">Pilih sumber foto sepatu</p>
           </div>
         </div>
