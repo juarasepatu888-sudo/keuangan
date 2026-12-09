@@ -213,7 +213,7 @@ export function renderTambahTransaksiPage(store, params = {}) {
       <form id="form-tambah-trx" novalidate class="flex flex-col w-full px-4 pt-3 pb-24 gap-4">
         <input type="hidden" id="edit-trx-id" value="${isEdit ? params.editId : ''}" />
 
- <div class="w-full glass-track p-1.5 rounded-xl flex items-center gap-1.5">
+        <div class="w-full glass-track p-1.5 rounded-xl flex items-center gap-1.5">
  <button type="button" id="btn-switch-masuk" class="flex-1 py-3 px-3 rounded-lg flex items-center justify-center gap-2 transition-all duration-200 ${initialType === 'masuk' ? 'glass-seg-active text-primary font-bold' : 'text-on-surface-variant'}">
  <span class="w-5 h-5 rounded-full ${initialType === 'masuk' ? 'bg-secondary-fixed text-primary' : 'glass-chip text-on-surface-variant'} flex items-center justify-center"><span class="material-symbols-outlined text-[14px]">arrow_downward</span></span>
             <span class="font-label-md text-xs font-bold">+ Kas Masuk (Jual)</span>
@@ -224,25 +224,57 @@ export function renderTambahTransaksiPage(store, params = {}) {
           </button>
         </div>
 
+        <!-- TANGGAL TRANSAKSI (PALING ATAS) -->
+        <div class="glass-card glass-sheen rounded-xl p-3 flex flex-col gap-1">
+          <div class="flex items-center justify-between">
+            <label for="input-trx-date" class="font-label-md text-xs text-on-surface font-bold flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-primary text-[18px]">calendar_today</span>
+              <span>Tanggal Transaksi</span>
+            </label>
+            <span id="label-trx-date-type" class="font-label-sm text-[10px] text-on-surface-variant">${initialType === 'masuk' ? 'Tanggal Kas Masuk' : 'Tanggal Kas Keluar'}</span>
+          </div>
+          <input 
+            type="date" 
+            id="input-trx-date" 
+            value="${defaultDate}" 
+            class="w-full px-3.5 py-2.5 rounded-xl glass-input text-on-surface font-body-md text-sm focus:outline-none focus:ring-2 focus:ring-on-tertiary-container transition-all" 
+            required
+          />
+        </div>
+
+        <!-- 2 FITUR KAMERA: Bukti Transaksi & Foto Sepatu (Di Bawah Tanggal) -->
+        <div class="glass-card glass-sheen rounded-2xl p-3.5 flex flex-col gap-2.5">
+          <div class="flex items-center justify-between">
+            <label class="font-label-md text-xs text-on-surface font-bold flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-primary text-[18px]">photo_camera</span>
+              <span>Dokumentasi Kamera</span>
+            </label>
+            <span class="font-label-sm text-[10px] text-on-surface-variant">Opsional (2 Kamera)</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            ${renderPhotoSlotCard({
+              groupId: 'trx-receipt',
+              title: 'Bukti Transaksi',
+              subtitle: 'Struk / SS Transfer',
+              icon: 'receipt_long',
+              photoUrl: defaultReceiptPhoto
+            })}
+            ${renderPhotoSlotCard({
+              groupId: 'trx-shoe',
+              title: 'Foto Sepatu',
+              subtitle: 'Dokumentasi Barang',
+              icon: 'photo_camera',
+              photoUrl: defaultShoePhoto
+            })}
+          </div>
+          <div id="receipt-ocr-status" class="hidden text-[11px] rounded-xl px-3 py-2 flex items-center gap-2 border transition-all">
+            <span id="receipt-ocr-icon" class="material-symbols-outlined text-[16px] shrink-0">document_scanner</span>
+            <span id="receipt-ocr-text" class="leading-snug flex-1"></span>
+          </div>
+        </div>
+
         <!-- KAS MASUK -->
         <div id="masuk-wrapper" class="${initialType === 'masuk' ? 'flex' : 'hidden'} flex-col gap-3">
-          <!-- TANGGAL TRANSAKSI KAS MASUK -->
- <div class="glass-card glass-sheen rounded-xl p-3 flex flex-col gap-1">
-            <div class="flex items-center justify-between">
-              <label for="input-trx-date-masuk" class="font-label-md text-xs text-on-surface font-bold flex items-center gap-1.5">
-                <span class="material-symbols-outlined text-primary text-[18px]">calendar_today</span>
-                <span>Tanggal Transaksi</span>
-              </label>
-              <span class="font-label-sm text-[10px] text-on-surface-variant">Tanggal Kas Masuk</span>
-            </div>
-            <input 
-              type="date" 
-              id="input-trx-date-masuk" 
-              value="${defaultDate}" 
- class="w-full px-3.5 py-2.5 rounded-xl glass-input text-on-surface font-body-md text-sm focus:outline-none focus:ring-2 focus:ring-on-tertiary-container transition-all" 
-              required
-            />
-          </div>
 
  <div class="glass-card glass-sheen rounded-xl p-3 flex flex-col gap-1">
             <div class="flex items-center justify-between">
@@ -314,23 +346,6 @@ export function renderTambahTransaksiPage(store, params = {}) {
 
         <!-- KAS KELUAR -->
         <div id="keluar-wrapper" class="${initialType === 'keluar' ? 'flex' : 'hidden'} flex-col gap-4">
-          <!-- TANGGAL TRANSAKSI KAS KELUAR -->
- <div class="glass-card glass-sheen rounded-2xl p-4 flex flex-col gap-1.5">
-            <div class="flex items-center justify-between">
-              <label for="input-trx-date-keluar" class="font-label-md text-xs text-rose-950 font-bold flex items-center gap-1.5">
-                <span class="material-symbols-outlined text-rose-700 text-[18px]">calendar_today</span>
-                <span>Tanggal Transaksi</span>
-              </label>
-              <span class="font-label-sm text-[10px] text-on-surface-variant">Tanggal Kas Keluar</span>
-            </div>
-            <input 
-              type="date" 
-              id="input-trx-date-keluar" 
-              value="${defaultDate}" 
- class="w-full px-3.5 py-2.5 rounded-xl glass-input text-on-surface font-body-md text-sm focus:outline-none focus:ring-2 focus:ring-rose-400 transition-all" 
-              required
-            />
-          </div>
 
  <div class="glass-card glass-sheen rounded-2xl p-4 flex flex-col gap-2.5">
             <div class="flex items-center justify-between">
@@ -413,37 +428,6 @@ export function renderTambahTransaksiPage(store, params = {}) {
               <button type="button" class="denom-chip shrink-0 px-2.5 py-1.5 rounded-lg glass-chip-btn text-on-surface font-label-sm text-xs" data-add="500000">+500.000</button>
  <button type="button" id="btn-denom-reset" class="shrink-0 px-2.5 py-1.5 rounded-lg glass-chip text-on-surface-variant font-label-sm text-xs active:scale-95">Reset</button>
             </div>
-          </div>
-        </div>
-
-        <!-- 2 FITUR KAMERA: Bukti Transaksi & Foto Sepatu (Berlaku untuk Kas Masuk & Kas Keluar) -->
-        <div class="glass-card glass-sheen rounded-2xl p-3.5 flex flex-col gap-2.5">
-          <div class="flex items-center justify-between">
-            <label class="font-label-md text-xs text-on-surface font-bold flex items-center gap-1.5">
-              <span class="material-symbols-outlined text-primary text-[18px]">photo_camera</span>
-              <span>Dokumentasi Kamera</span>
-            </label>
-            <span class="font-label-sm text-[10px] text-on-surface-variant">Opsional (2 Kamera)</span>
-          </div>
-          <div class="grid grid-cols-2 gap-2.5">
-            ${renderPhotoSlotCard({
-              groupId: 'trx-receipt',
-              title: 'Bukti Transaksi',
-              subtitle: 'Struk / SS Transfer',
-              icon: 'receipt_long',
-              photoUrl: defaultReceiptPhoto
-            })}
-            ${renderPhotoSlotCard({
-              groupId: 'trx-shoe',
-              title: 'Foto Sepatu',
-              subtitle: 'Dokumentasi Barang',
-              icon: 'photo_camera',
-              photoUrl: defaultShoePhoto
-            })}
-          </div>
-          <div id="receipt-ocr-status" class="hidden text-[11px] rounded-xl px-3 py-2 flex items-center gap-2 border transition-all">
-            <span id="receipt-ocr-icon" class="material-symbols-outlined text-[16px] shrink-0">document_scanner</span>
-            <span id="receipt-ocr-text" class="leading-snug flex-1"></span>
           </div>
         </div>
 
@@ -532,25 +516,12 @@ export function initTambahTransaksiPage(router, store, params = {}) {
   const keluarWrapper = document.getElementById('keluar-wrapper');
   const btnSubmit = document.getElementById('btn-submit-trx');
   const btnSubmitText = document.getElementById('btn-submit-text');
-  const dateMasukInput = document.getElementById('input-trx-date-masuk');
-  const dateKeluarInput = document.getElementById('input-trx-date-keluar');
-
-  // Sinkronisasi input tanggal antara kas masuk dan kas keluar
-  if (dateMasukInput && dateKeluarInput) {
-    dateMasukInput.addEventListener('change', () => {
-      dateKeluarInput.value = dateMasukInput.value;
-    });
-    dateKeluarInput.addEventListener('change', () => {
-      dateMasukInput.value = dateKeluarInput.value;
-    });
-  }
+  const dateTypeLabel = document.getElementById('label-trx-date-type');
 
   function updateType(type) {
     currentType = type;
     if (currentType === 'masuk') {
-      if (dateMasukInput && dateKeluarInput && dateKeluarInput.value) {
-        dateMasukInput.value = dateKeluarInput.value;
-      }
+      if (dateTypeLabel) dateTypeLabel.textContent = 'Tanggal Kas Masuk';
  if (btnMasuk) btnMasuk.className = 'flex-1 py-3 px-3 rounded-lg flex items-center justify-center gap-2 transition-all duration-200 glass-seg-active text-primary font-bold';
       if (btnKeluar) btnKeluar.className = 'flex-1 py-3 px-3 rounded-lg flex items-center justify-center gap-2 transition-all duration-200 text-on-surface-variant';
       if (masukWrapper) masukWrapper.classList.remove('hidden');
@@ -558,9 +529,7 @@ export function initTambahTransaksiPage(router, store, params = {}) {
       if (btnSubmit) btnSubmit.className = 'w-full mt-1 h-14 glass-primary glass-btn glass-sheen text-primary-btn rounded-2xl font-label-md text-base font-bold flex items-center justify-center gap-2';
       if (btnSubmitText) btnSubmitText.textContent = isEditMode ? 'Simpan Perubahan' : 'Simpan Kas Masuk';
     } else {
-      if (dateMasukInput && dateKeluarInput && dateMasukInput.value) {
-        dateKeluarInput.value = dateMasukInput.value;
-      }
+      if (dateTypeLabel) dateTypeLabel.textContent = 'Tanggal Kas Keluar';
  if (btnKeluar) btnKeluar.className = 'flex-1 py-3 px-3 rounded-lg flex items-center justify-center gap-2 transition-all duration-200 glass-seg-active text-rose-800 font-bold';
       if (btnMasuk) btnMasuk.className = 'flex-1 py-3 px-3 rounded-lg flex items-center justify-center gap-2 transition-all duration-200 text-on-surface-variant';
       if (masukWrapper) masukWrapper.classList.add('hidden');
@@ -1037,8 +1006,8 @@ export function initTambahTransaksiPage(router, store, params = {}) {
           return;
         }
 
-        const dateInputMasuk = document.getElementById('input-trx-date-masuk');
-        const trxDate = (dateInputMasuk && dateInputMasuk.value) ? dateInputMasuk.value : getLocalDateString();
+        const dateInput = document.getElementById('input-trx-date');
+        const trxDate = (dateInput && dateInput.value) ? dateInput.value : getLocalDateString();
         const buyerName = (document.getElementById('input-buyer-name') && document.getElementById('input-buyer-name').value.trim()) || '';
         const noteVal = (document.getElementById('input-notes') && document.getElementById('input-notes').value.trim()) || '';
         const ongkirRadio = document.querySelector('input[name="ongkirOption"]:checked');
@@ -1095,8 +1064,8 @@ export function initTambahTransaksiPage(router, store, params = {}) {
         const amount = parseRupiah(inputNominal ? inputNominal.value : '0');
         if (amount <= 0) { showToast('Nominal pengeluaran harus lebih dari 0', 'error'); return; }
         const keteranganKeluar = (document.getElementById('input-keluar-keterangan') && document.getElementById('input-keluar-keterangan').value.trim()) || selectedKategoriKeluar;
-        const dateInputKeluar = document.getElementById('input-trx-date-keluar');
-        const trxDate = (dateInputKeluar && dateInputKeluar.value) ? dateInputKeluar.value : getLocalDateString();
+        const dateInput = document.getElementById('input-trx-date');
+        const trxDate = (dateInput && dateInput.value) ? dateInput.value : getLocalDateString();
         let fakturNota = '';
         if (selectedKategoriKeluar === 'BIAYA BELANJA SEPATU') {
           const valWajib = inputFakturWajib ? inputFakturWajib.value.trim() : '';
