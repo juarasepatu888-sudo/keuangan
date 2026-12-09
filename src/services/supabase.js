@@ -9,6 +9,49 @@ if (!supabaseReady) {
   console.error('[Supabase] Kredensial belum dikonfigurasi.');
 }
 
+// Pelacakan status koneksi cloud (Supabase) untuk ditampilkan ke UI jika bermasalah
+let cloudStatus = {
+  ok: supabaseReady,
+  reason: supabaseReady ? '' : 'Kredensial Supabase belum dikonfigurasi.',
+  updatedAt: Date.now()
+};
+const cloudStatusListeners = new Set();
+
+function formatCloudError(err) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return 'Perangkat sedang offline (tidak ada koneksi internet).';
+  }
+  const msg = (err && (err.message || err.error_description || String(err))) || 'Kesalahan tidak diketahui';
+  const lower = msg.toLowerCase();
+  if (lower.includes('failed to fetch') || lower.includes('networkerror') || lower.includes('load failed') || lower.includes('fetch')) {
+    return 'Server Supabase tidak dapat dijangkau. Cek koneksi internet atau status project Supabase.';
+  }
+  if (lower.includes('jwt') || lower.includes('apikey') || lower.includes('permission') || lower.includes('401') || lower.includes('403')) {
+    return 'Akses Supabase ditolak (kunci API atau izin bermasalah).';
+  }
+  return `Gagal terhubung ke Supabase (${msg}).`;
+}
+
+function reportCloudStatus(ok, reason = '') {
+  const prev = cloudStatus;
+  if (prev.ok === ok && prev.reason === reason) return;
+  cloudStatus = { ok, reason, updatedAt: Date.now() };
+  cloudStatusListeners.forEach((fn) => {
+    try { fn(cloudStatus); } catch (e) { console.error(e); }
+  });
+}
+
+export function getCloudStatus() {
+  return cloudStatus;
+}
+
+export function onCloudStatusChange(listener) {
+  if (typeof listener !== 'function') return () => {};
+  cloudStatusListeners.add(listener);
+  try { listener(cloudStatus); } catch (e) { console.error(e); }
+  return () => cloudStatusListeners.delete(listener);
+}
+
 export const supabase = supabaseReady
   ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
       auth: { persistSession: false },
@@ -23,32 +66,46 @@ export const supabase = supabaseReady
  *   agar store bisa melacak push sendiri dan mengabaikan echo realtime-nya.
  */
 export async function pushStateToSupabase(state, customTimestamp) {
-  if (!supabaseReady) return;
-  const payload = stripPhotosForSync(state);
-  const updatedAt = customTimestamp || new Date().toISOString();
-  const { error } = await supabase
-    .from('app_state')
-    .upsert(
-      {
-        shop_id: 'kas_juara_main',
-        data: payload,
-        updated_at: updatedAt
-      },
-      { onConflict: 'shop_id' }
-    );
-  if (error) {
-    console.warn('[Supabase] Push gagal:', error.message);
-    throw error;
+  if (!supabaseReady) {
+    reportCloudStatus(false, 'Kredensial Supabase belum dikonfigurasi.');
+    return;
   }
-  console.log('[Supabase] State berhasil disimpan ke cloud ✓');
+  try {
+    const payload = stripPhotosForSync(state);
+    const updatedAt = customTimestamp || new Date().toISOString();
+    const { error } = await supabase
+      .from('app_state')
+      .upsert(
+        {
+          shop_id: 'kas_juara_main',
+          data: payload,
+          updated_at: updatedAt
+        },
+        { onConflict: 'shop_id' }
+      );
+    if (error) {
+      console.warn('[Supabase] Push gagal:', error.message);
+      reportCloudStatus(false, formatCloudError(error));
+      throw error;
+    }
+    reportCloudStatus(true, '');
+    console.log('[Supabase] State berhasil disimpan ke cloud ✓');
+  } catch (e) {
+    reportCloudStatus(false, formatCloudError(e));
+    throw e;
+  }
 }
 
 /**
  * Tarik state terbaru dari Supabase.
- * Return: { data, updatedAt } atau null
+ * Return: { data, updatedAt } atau null (jika tabel masih kosong)
+ * Melempar error jika gagal terhubung ke server Supabase.
  */
 export async function pullStateFromSupabase() {
-  if (!supabaseReady) return null;
+  if (!supabaseReady) {
+    reportCloudStatus(false, 'Kredensial Supabase belum dikonfigurasi.');
+    throw new Error('Kredensial Supabase belum dikonfigurasi.');
+  }
   try {
     const { data, error } = await supabase
       .from('app_state')
@@ -57,14 +114,20 @@ export async function pullStateFromSupabase() {
       .single();
 
     if (error) {
-      if (error.code === 'PGRST116') return null; // belum ada row
+      if (error.code === 'PGRST116') {
+        reportCloudStatus(true, '');
+        return null; // belum ada row (normal untuk database baru)
+      }
       console.warn('[Supabase] Pull gagal:', error.message);
-      return null;
+      reportCloudStatus(false, formatCloudError(error));
+      throw error;
     }
+    reportCloudStatus(true, '');
     return data ? { data: data.data, updatedAt: data.updated_at } : null;
   } catch (e) {
-    console.warn('[Supabase] Pull exception:', e.message);
-    return null;
+    console.warn('[Supabase] Pull exception:', e.message || e);
+    reportCloudStatus(false, formatCloudError(e));
+    throw e;
   }
 }
 

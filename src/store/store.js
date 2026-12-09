@@ -27,8 +27,83 @@ class Store {
     this._stockReportCache = null;
     // Timestamp push terakhir ke Supabase — dipakai untuk abaikan echo realtime dari diri sendiri
     this._lastPushTimestamp = null;
+    this._lastSyncToastAt = 0;
     // Inisialisasi Supabase secara async setelah UI tampil (tidak block render)
     setTimeout(() => this._initSupabase(), 800);
+  }
+
+  /**
+   * Tarik state terbaru dari Supabase atau unggah state lokal bila database cloud masih kosong.
+   * Dipakai bersama oleh inisialisasi awal dan tombol "Coba Lagi" di banner status cloud.
+   */
+  async _syncFromCloud() {
+    const remoteResult = await pullStateFromSupabase();
+    if (remoteResult) {
+      this._lastPushTimestamp = remoteResult.updatedAt || null;
+
+      // Gabungkan: gunakan remote sebagai base, pertahankan foto dari localStorage
+      const merged = this._mergeWithLocalPhotos(remoteResult.data);
+      const reconciled = this._migrateReconcileSupplyTransactions(merged);
+      this.state = merged;
+      this._stockReportCache = null;
+      this.saveState();
+      if (reconciled) {
+        const ts = new Date().toISOString();
+        this._lastPushTimestamp = ts;
+        pushStateToSupabase(this.state, ts).catch((e) => console.warn('[Supabase] Reconcile push failed:', e.message));
+      }
+      if (this.listeners.length > 0) {
+        this.listeners.forEach((fn) => {
+          try { fn(this.state); } catch (err) { console.error(err); }
+        });
+      }
+      console.log('[Supabase] State berhasil dimuat dari cloud');
+      return { action: 'pulled' };
+    } else {
+      const ts = new Date().toISOString();
+      this._lastPushTimestamp = ts;
+      await pushStateToSupabase(this.state, ts);
+      console.log('[Supabase] State lokal diunggah ke cloud (pertama kali)');
+      return { action: 'pushed' };
+    }
+  }
+
+  /**
+   * Coba ulang koneksi & sinkronisasi ke Supabase secara manual (misal dari banner error).
+   */
+  async retryCloudSync() {
+    const res = await this._syncFromCloud();
+    if (!this._supabaseUnsubscribe) {
+      this._subscribeCloudRealtime();
+    }
+    return res;
+  }
+
+  _subscribeCloudRealtime() {
+    if (this._supabaseUnsubscribe) return;
+    try {
+      this._supabaseUnsubscribe = subscribeToStateChanges(
+        (newState, remoteTs) => {
+          if (remoteTs && this._lastPushTimestamp && remoteTs === this._lastPushTimestamp) {
+            console.log('[Supabase] Realtime echo dari diri sendiri, diabaikan.');
+            return;
+          }
+          const merged = this._mergeWithLocalPhotos(newState);
+          this.state = merged;
+          this._stockReportCache = null;
+          this.saveState();
+          if (this.listeners.length > 0) {
+            this.listeners.forEach((fn) => {
+              try { fn(this.state); } catch (err) { console.error(err); }
+            });
+          }
+        },
+        () => this._lastPushTimestamp
+      );
+      console.log('[Supabase] Real-time sync aktif');
+    } catch (e) {
+      console.warn('[Supabase] Gagal subscribe real-time:', e.message);
+    }
   }
 
   /**
@@ -38,70 +113,11 @@ class Store {
    */
   async _initSupabase() {
     try {
-      const remoteResult = await pullStateFromSupabase();
-      if (remoteResult) {
-        // Simpan timestamp cloud sebagai push terakhir agar realtime echo awal diabaikan
-        this._lastPushTimestamp = remoteResult.updatedAt || null;
-
-        // Gabungkan: gunakan remote sebagai base, pertahankan foto dari localStorage
-        const merged = this._mergeWithLocalPhotos(remoteResult.data);
-        const reconciled = this._migrateReconcileSupplyTransactions(merged);
-        this.state = merged;
-        this._stockReportCache = null;
-        this.saveState();
-        if (reconciled) {
-          const ts = new Date().toISOString();
-          this._lastPushTimestamp = ts;
-          pushStateToSupabase(this.state, ts).catch((e) => console.warn('[Supabase] Reconcile push failed:', e.message));
-        }
-        // Notifikasi listeners hanya jika halaman sudah aktif (listeners terdaftar)
-        // Ini mencegah re-render ke halaman kosong saat app baru dibuka
-        if (this.listeners.length > 0) {
-          this.listeners.forEach((fn) => {
-            try { fn(this.state); } catch (err) { console.error(err); }
-          });
-        }
-        console.log('[Supabase] State berhasil dimuat dari cloud');
-      } else {
-        // Pertama kali — push localStorage ke Supabase
-        const ts = new Date().toISOString();
-        this._lastPushTimestamp = ts;
-        await pushStateToSupabase(this.state, ts);
-        console.log('[Supabase] State lokal diunggah ke cloud (pertama kali)');
-      }
+      await this._syncFromCloud();
     } catch (e) {
       console.warn('[Supabase] Gagal inisialisasi cloud sync:', e.message);
     }
-
-    // Subscribe real-time — abaikan echo dari push kita sendiri
-    try {
-      this._supabaseUnsubscribe = subscribeToStateChanges(
-        (newState, remoteTs) => {
-          // Abaikan jika timestamp sama dengan push terakhir kita (echo dari diri sendiri)
-          if (remoteTs && this._lastPushTimestamp && remoteTs === this._lastPushTimestamp) {
-            console.log('[Supabase] Realtime echo dari diri sendiri, diabaikan.');
-            return;
-          }
-          // Update valid dari device/admin lain
-          const merged = this._mergeWithLocalPhotos(newState);
-          this.state = merged;
-          this._stockReportCache = null;
-          this.saveState();
-          // Hanya re-render jika ada listeners (tidak selalu perlu)
-          if (this.listeners.length > 0) {
-            this.listeners.forEach((fn) => {
-              try { fn(this.state); } catch (err) { console.error(err); }
-            });
-            // Toast dinonaktifkan untuk silent sync di background
-            // showToast('Data diperbarui dari perangkat lain ✓', 'info', 2500);
-          }
-        },
-        () => this._lastPushTimestamp
-      );
-      console.log('[Supabase] Real-time sync aktif');
-    } catch (e) {
-      console.warn('[Supabase] Gagal subscribe real-time:', e.message);
-    }
+    this._subscribeCloudRealtime();
   }
 
   /**
@@ -681,6 +697,11 @@ class Store {
         await pushStateToSupabase(this.state, ts);
       } catch (e) {
         console.warn('[Supabase] Sync gagal:', e.message);
+        const now = Date.now();
+        if (now - this._lastSyncToastAt > 30000) {
+          this._lastSyncToastAt = now;
+          showToast('Gagal kirim data ke cloud Supabase. Data tersimpan lokal di perangkat ini.', 'warning', 4500);
+        }
       }
     }, 5000); // 5 detik debounce — lebih hemat request
   }

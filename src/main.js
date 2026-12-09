@@ -1,6 +1,7 @@
 import { store } from './store/store.js';
 import { Router } from './router.js';
 import { checkStorageHealth } from './utils/storage-monitor.js';
+import { onCloudStatusChange, getCloudStatus } from './services/supabase.js';
 
 
 // Setup live clock in mock status bar
@@ -143,6 +144,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   window.__APP_ROUTER__ = router;
   window.__APP_STORE__ = store;
 
+  // Inisialisasi banner peringatan status koneksi Supabase
+  initCloudStatusBanner(store);
+
   // Cek kondisi storage 5 detik setelah app tampil (tidak block UI)
   setTimeout(async () => {
     try {
@@ -157,4 +161,69 @@ document.addEventListener('DOMContentLoaded', async () => {
     } catch (e) { /* diabaikan */ }
   }, 5000);
 });
+
+function initCloudStatusBanner(appStore) {
+  const banner = document.getElementById('cloud-status-banner');
+  const detailEl = document.getElementById('cloud-status-detail');
+  const retryBtn = document.getElementById('cloud-retry-btn');
+  const dismissBtn = document.getElementById('cloud-dismiss-btn');
+  if (!banner) return;
+
+  let hadError = false;
+  let dismissedReason = null;
+
+  onCloudStatusChange(async (status) => {
+    if (!status.ok) {
+      hadError = true;
+      const msg = (status.reason || 'Koneksi ke Supabase terputus.') + ' Data sementara hanya tersimpan di perangkat ini.';
+      if (detailEl) detailEl.textContent = msg;
+      if (dismissedReason !== status.reason) {
+        banner.classList.remove('hidden');
+      }
+    } else {
+      banner.classList.add('hidden');
+      dismissedReason = null;
+      if (hadError) {
+        hadError = false;
+        try {
+          const { showToast } = await import('./components/toast.js');
+          showToast('Koneksi cloud Supabase pulih & tersinkron ✓', 'success', 3500);
+        } catch (e) { /* diabaikan */ }
+      }
+    }
+  });
+
+  if (dismissBtn) {
+    dismissBtn.addEventListener('click', () => {
+      dismissedReason = getCloudStatus().reason || '__dismissed__';
+      banner.classList.add('hidden');
+    });
+  }
+
+  if (retryBtn) {
+    retryBtn.addEventListener('click', async () => {
+      dismissedReason = null;
+      retryBtn.disabled = true;
+      const prevText = retryBtn.textContent;
+      retryBtn.textContent = 'Mencoba...';
+      try {
+        await appStore.retryCloudSync();
+      } catch (e) {
+        try {
+          const { showToast } = await import('./components/toast.js');
+          showToast('Masih gagal terhubung ke Supabase. Cek internet atau status server.', 'error', 4000);
+        } catch (_) { /* diabaikan */ }
+      } finally {
+        retryBtn.disabled = false;
+        retryBtn.textContent = prevText;
+      }
+    });
+  }
+
+  window.addEventListener('online', () => {
+    if (!getCloudStatus().ok) {
+      appStore.retryCloudSync().catch(() => {});
+    }
+  });
+}
 
