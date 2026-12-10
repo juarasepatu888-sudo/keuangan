@@ -283,6 +283,38 @@ export function renderLaporanPage(store, period = 'bulan') {
           return render7DaySalesWidget(salesStats, { isCompact: false, showBreakdown: true, showTitle: true });
         })()}
 
+        <!-- LAPORAN PENJUALAN PER SESI LIVE -->
+        <section class="glass-card glass-sheen rounded-xl p-3 flex flex-col gap-2.5" id="section-live-sessions">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-primary text-[18px]">live_tv</span>
+              <div>
+                <h3 class="font-bold text-xs text-on-surface">Laporan Penjualan per Sesi Live</h3>
+                <p class="text-[10px] text-on-surface-variant">Hasil tiap sesi terpisah & reset dari awal</p>
+              </div>
+            </div>
+            <input
+              type="date"
+              id="live-session-report-date"
+              value="${(() => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`; })()}"
+              class="px-2.5 py-1 rounded-lg glass-input text-[11px] font-semibold text-on-surface"
+            />
+          </div>
+
+          <div id="live-session-cards-grid" class="grid grid-cols-3 gap-1.5">
+            <!-- Diisi dinamis oleh initLaporanPage -->
+          </div>
+
+          <div class="flex items-center justify-between text-[10px] px-1">
+            <span id="live-session-total-summary" class="text-on-surface-variant font-medium">Total 1 Hari: Rp 0 (0 Psg)</span>
+            <button type="button" id="btn-live-session-all" class="text-primary font-bold hover:underline">Lihat Semua Sesi</button>
+          </div>
+
+          <div id="live-session-trx-list" class="flex flex-col gap-1.5 max-h-60 overflow-y-auto">
+            <!-- Daftar transaksi sesi terpilih -->
+          </div>
+        </section>
+
         <!-- Grid 2-Kolom Desktop: Sepatu Laku (Kiri) & Sisa Stok Real Time (Kanan) -->
         <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 items-start">
           <!-- FITUR 1: Laporan Total Jumlah Sepatu Laku -->
@@ -635,6 +667,107 @@ export function initLaporanPage(router, store, initialPeriod = 'bulan') {
   let isHppListExpanded = false;
   let customDate = new Date().toISOString().split('T')[0];
   let customMonth = new Date().toISOString().slice(0, 7);
+  const nowLocal = new Date();
+  let selectedLiveReportDate = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, '0')}-${String(nowLocal.getDate()).padStart(2, '0')}`;
+  let selectedLiveReportSession = 'all';
+
+  function renderLiveSessionSection() {
+    const cardsGrid = document.getElementById('live-session-cards-grid');
+    const summaryEl = document.getElementById('live-session-total-summary');
+    const listEl = document.getElementById('live-session-trx-list');
+    if (!cardsGrid || !store.getLiveSessionReport) return;
+
+    const report = store.getLiveSessionReport(selectedLiveReportDate);
+    const sessionNames = ['Sesi 1', 'Sesi 2', 'Sesi 3'];
+
+    cardsGrid.innerHTML = sessionNames.map((sesi) => {
+      const data = report.sessions[sesi] || { countTrx: 0, totalOmzet: 0, totalPasang: 0 };
+      const isSelected = selectedLiveReportSession === sesi;
+      return `
+        <button
+          type="button"
+          data-report-session="${sesi}"
+          class="live-report-card text-left rounded-xl p-2 flex flex-col gap-0.5 transition-all border ${isSelected ? 'glass-seg-active border-primary/60' : 'glass-panel border-white/15 hover:border-white/30'}"
+        >
+          <span class="text-[10px] font-bold ${isSelected ? 'text-primary' : 'text-on-surface-variant'}">${sesi}</span>
+          <span class="text-xs font-extrabold text-emerald-700 font-tabular truncate">${formatRupiah(data.totalOmzet, '')}</span>
+          <span class="text-[9px] text-on-surface-variant">${data.totalPasang} Psg • ${data.countTrx} Nota</span>
+        </button>
+      `;
+    }).join('');
+
+    if (summaryEl) {
+      summaryEl.textContent = `Total Hari Ini: ${formatRupiah(report.totals.totalOmzet)} (${report.totals.totalPasang} Psg • ${report.totals.countTrx} Nota)`;
+    }
+
+    if (listEl) {
+      let trxs = [];
+      if (selectedLiveReportSession === 'all') {
+        trxs = [
+          ...report.sessions['Sesi 1'].transactions,
+          ...report.sessions['Sesi 2'].transactions,
+          ...report.sessions['Sesi 3'].transactions,
+          ...report.untagged.transactions
+        ].sort((a, b) => (b.id > a.id ? 1 : -1));
+      } else {
+        trxs = (report.sessions[selectedLiveReportSession] && report.sessions[selectedLiveReportSession].transactions) || [];
+      }
+
+      if (trxs.length === 0) {
+        listEl.innerHTML = `
+          <div class="text-center py-3 text-[11px] text-on-surface-variant glass-panel rounded-lg">
+            Belum ada penjualan tercatat pada ${selectedLiveReportSession === 'all' ? 'tanggal ini' : selectedLiveReportSession}.
+          </div>
+        `;
+      } else {
+        listEl.innerHTML = trxs.map((t) => {
+          const qty = (t.items && Array.isArray(t.items) && t.items.length > 0)
+            ? t.items.reduce((s, it) => s + (Number(it.qty) || 1), 0)
+            : (Number(t.itemCount) || 1);
+          return `
+            <div class="glass-panel rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px]">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5">
+                  <span class="px-1.5 py-0.2 rounded bg-primary/15 text-primary font-bold text-[9px] shrink-0">${t.liveSession || 'Tanpa Sesi'}</span>
+                  <span class="font-semibold text-on-surface truncate">${t.title || t.buyer || 'Penjualan'}</span>
+                </div>
+                <span class="text-[9px] text-on-surface-variant">${t.time || ''} • ${qty} Pasang</span>
+              </div>
+              <span class="font-bold text-emerald-700 font-tabular shrink-0">+${formatRupiah(t.amount, '')}</span>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    cardsGrid.querySelectorAll('.live-report-card').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const sesi = btn.getAttribute('data-report-session');
+        selectedLiveReportSession = selectedLiveReportSession === sesi ? 'all' : sesi;
+        renderLiveSessionSection();
+      });
+    });
+  }
+
+  const liveDateInput = document.getElementById('live-session-report-date');
+  if (liveDateInput) {
+    liveDateInput.addEventListener('change', (e) => {
+      if (e.target.value) {
+        selectedLiveReportDate = e.target.value;
+        renderLiveSessionSection();
+      }
+    });
+  }
+
+  const btnLiveAll = document.getElementById('btn-live-session-all');
+  if (btnLiveAll) {
+    btnLiveAll.addEventListener('click', () => {
+      selectedLiveReportSession = 'all';
+      renderLiveSessionSection();
+    });
+  }
+
+  renderLiveSessionSection();
 
   function g(id) {
     return document.getElementById(id);

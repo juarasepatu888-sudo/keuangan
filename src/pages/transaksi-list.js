@@ -15,6 +15,19 @@ export function renderTransaksiListPage(store, filterType = 'all', isAdmin = tru
     return !isInvestor;
   }).length;
   const paymentStats = store.getPaymentVerificationStats ? store.getPaymentVerificationStats() : null;
+  const activeLiveSession = store.getActiveLiveSession ? store.getActiveLiveSession() : 'Sesi 1';
+  const initialSession = isKasir ? activeLiveSession : 'all';
+  const now = new Date();
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const todaySessionReport = store.getLiveSessionReport ? store.getLiveSessionReport(todayStr) : null;
+  const initialSessionStats = (initialSession !== 'all' && todaySessionReport && todaySessionReport.sessions[initialSession])
+    ? todaySessionReport.sessions[initialSession]
+    : null;
+  const initialMasukTotal = initialSessionStats ? initialSessionStats.totalOmzet : summary.totalMasuk;
+  const initialMasukCount = initialSessionStats ? initialSessionStats.countTrx : (isKasir ? salesCount : summary.countMasuk);
+  const initialMasukSubtitle = initialSessionStats
+    ? `${initialSession} • Hari Ini (${initialSessionStats.totalPasang} Psg)`
+    : 'Penjualan & Piutang';
 
   return `
     <div class="page-fade-in flex-1 flex flex-col w-full bg-surface pb-6">
@@ -25,6 +38,30 @@ export function renderTransaksiListPage(store, filterType = 'all', isAdmin = tru
       })}
 
       <div class="flex flex-col w-full px-4 pt-3 pb-6 gap-3.5">
+        <!-- Sesi Live Switcher -->
+        <section class="glass-card glass-sheen rounded-xl p-2 flex flex-col gap-1.5">
+          <div class="flex items-center justify-between px-1">
+            <span class="font-label-sm text-[11px] font-bold text-on-surface flex items-center gap-1">
+              <span class="material-symbols-outlined text-[15px] text-primary">live_tv</span>
+              <span>Sesi Live</span>
+            </span>
+            <span id="active-session-hint" class="text-[10px] text-on-surface-variant">
+              ${initialSession === 'all' ? `Aktif input: ${activeLiveSession}` : `Laporan reset per ${initialSession}`}
+            </span>
+          </div>
+          <div class="grid grid-cols-4 gap-1">
+            ${['all', 'Sesi 1', 'Sesi 2', 'Sesi 3'].map((sesi) => `
+              <button
+                type="button"
+                data-session-tab="${sesi}"
+                class="session-tab-btn py-1.5 px-1.5 rounded-lg font-label-md text-[11px] transition-all text-center ${initialSession === sesi ? 'glass-seg-active text-primary font-bold' : 'text-on-surface-variant'}"
+              >
+                ${sesi === 'all' ? 'Semua' : sesi}
+              </button>
+            `).join('')}
+          </div>
+        </section>
+
         <!-- KPI Summary Cards -->
         <section class="grid ${isKasir ? 'grid-cols-1' : 'grid-cols-2'} gap-2.5">
           <!-- Masuk -->
@@ -34,11 +71,11 @@ export function renderTransaksiListPage(store, filterType = 'all', isAdmin = tru
                 <span class="material-symbols-outlined text-[15px] text-emerald-700">arrow_downward</span>
                 Masuk
               </span>
-              <span id="kpi-trx-count-masuk" class="font-label-sm text-[10px] text-on-surface-variant glass-chip px-1.5 py-0.5 rounded-full">${isKasir ? salesCount : summary.countMasuk} Trx</span>
+              <span id="kpi-trx-count-masuk" class="font-label-sm text-[10px] text-on-surface-variant glass-chip px-1.5 py-0.5 rounded-full">${initialMasukCount} Trx</span>
             </div>
             <div class="mt-2">
-              <span id="kpi-trx-total-masuk" class="font-headline-sm text-base font-bold text-emerald-800 block font-tabular font-bold">+${formatRupiah(summary.totalMasuk, '')}</span>
-              <span class="font-body-sm text-[11px] text-on-surface-variant mt-0.5 block truncate">Penjualan & Piutang</span>
+              <span id="kpi-trx-total-masuk" class="font-headline-sm text-base font-bold text-emerald-800 block font-tabular font-bold">+${formatRupiah(initialMasukTotal, '')}</span>
+              <span id="kpi-trx-masuk-label" class="font-body-sm text-[11px] text-on-surface-variant mt-0.5 block truncate">${initialMasukSubtitle}</span>
             </div>
           </div>
 
@@ -314,6 +351,7 @@ export function initTransaksiListPage(router, store, initialFilter = 'all', isAd
   }
 
   let currentFilter = initialFilter;
+  let currentSession = isKasir ? (store.getActiveLiveSession ? store.getActiveLiveSession() : 'Sesi 1') : 'all';
   let searchQuery = '';
   // Transaksi yang sedang dibuka breakdown-nya (agar tetap terbuka saat pencarian/filter berubah)
   const expandedTrx = new Set();
@@ -365,6 +403,12 @@ export function initTransaksiListPage(router, store, initialFilter = 'all', isAd
 
         <!-- Badge Row: Status, Buyer, Ongkir, Kondisi, Category -->
         <div class="flex items-center gap-1 flex-wrap">
+          ${trx.liveSession ? `
+            <span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-primary/15 text-primary border border-primary/30 font-bold text-[9px]">
+              <span class="material-symbols-outlined text-[10px]">live_tv</span>
+              <span>${trx.liveSession}</span>
+            </span>
+          ` : ''}
           ${verificationStatus ? `
             <span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md font-bold text-[9px] ${
               verificationStatus === 'verified' ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 
@@ -693,6 +737,26 @@ export function initTransaksiListPage(router, store, initialFilter = 'all', isAd
     });
   }
 
+  const sessionTabButtons = document.querySelectorAll('.session-tab-btn');
+  sessionTabButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      currentSession = btn.getAttribute('data-session-tab') || 'all';
+      if (currentSession !== 'all' && store.setActiveLiveSession) {
+        store.setActiveLiveSession(currentSession);
+      }
+      sessionTabButtons.forEach((b) => {
+        const active = (b.getAttribute('data-session-tab') || 'all') === currentSession;
+        b.className = `session-tab-btn py-1.5 px-1.5 rounded-lg font-label-md text-[11px] transition-all text-center ${active ? 'glass-seg-active text-primary font-bold' : 'text-on-surface-variant'}`;
+      });
+      const hintEl = document.getElementById('active-session-hint');
+      if (hintEl) {
+        const activeSesi = store.getActiveLiveSession ? store.getActiveLiveSession() : 'Sesi 1';
+        hintEl.textContent = currentSession === 'all' ? `Aktif input: ${activeSesi}` : `Laporan reset per ${currentSession}`;
+      }
+      renderItems();
+    });
+  });
+
   const tabButtons = document.querySelectorAll('.tab-btn');
   tabButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -711,6 +775,44 @@ export function initTransaksiListPage(router, store, initialFilter = 'all', isAd
     if (!container) return;
 
     let list = store.getTransactions();
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+    // Update KPI Masuk sesuai Sesi Live yang dipilih
+    const elMasukTotal = document.getElementById('kpi-trx-total-masuk');
+    const elMasukCount = document.getElementById('kpi-trx-count-masuk');
+    const elMasukLabel = document.getElementById('kpi-trx-masuk-label');
+    if (currentSession !== 'all' && store.getLiveSessionReport) {
+      const sesiReport = store.getLiveSessionReport(todayStr);
+      const bucket = sesiReport.sessions[currentSession] || { countTrx: 0, totalOmzet: 0, totalPasang: 0 };
+      if (elMasukTotal) elMasukTotal.textContent = `+${formatRupiah(bucket.totalOmzet, '')}`;
+      if (elMasukCount) elMasukCount.textContent = `${bucket.countTrx} Trx`;
+      if (elMasukLabel) elMasukLabel.textContent = `${currentSession} • Hari Ini (${bucket.totalPasang} Psg)`;
+    } else {
+      const summary = store.getBalanceSummary();
+      const salesCountAll = list.filter((t) => {
+        if (t.type !== 'masuk') return false;
+        const isInv = ['Dana Investor', 'Bagi Hasil Investor', 'Bagi Hasil Pengelola', 'Pengembalian Modal Investor'].includes(t.category) ||
+          t.sourceType === 'investor' ||
+          t.sourceType === 'investor_payout';
+        return !isInv;
+      }).length;
+      if (elMasukTotal) elMasukTotal.textContent = `+${formatRupiah(summary.totalMasuk, '')}`;
+      if (elMasukCount) elMasukCount.textContent = `${isKasir ? salesCountAll : summary.countMasuk} Trx`;
+      if (elMasukLabel) elMasukLabel.textContent = 'Penjualan & Piutang';
+    }
+
+    if (currentSession !== 'all') {
+      list = list.filter((t) => {
+        if (t.type !== 'masuk') return false;
+        if (t.date !== todayStr) return false;
+        if (t.liveSession !== currentSession) return false;
+        const isInvestor = ['Dana Investor', 'Bagi Hasil Investor', 'Bagi Hasil Pengelola', 'Pengembalian Modal Investor'].includes(t.category) ||
+          t.sourceType === 'investor' ||
+          t.sourceType === 'investor_payout';
+        return !isInvestor;
+      });
+    }
 
     if (isKasir) {
       list = list.filter((t) => {

@@ -829,6 +829,7 @@ class Store {
 
   addTransaction(trx) {
     const isInvestor = trx.category === 'Dana Investor' || trx.category === 'Investasi Modal';
+    const isNonSales = isInvestor || trx.sourceType === 'investor' || trx.sourceType === 'investor_payout' || trx.category === 'Pelunasan Piutang';
     
     const newTrx = {
       id: `TRX-${Date.now()}`,
@@ -839,6 +840,7 @@ class Store {
       shippingCourier: trx.shippingCourier || null,
       shippingResi: trx.shippingResi || null,
       shippingNote: trx.shippingNote || null,
+      liveSession: trx.liveSession !== undefined ? trx.liveSession : (trx.type === 'masuk' && !isNonSales ? this.getActiveLiveSession() : null),
       // Payment verification - SEMUA transaksi masuk perlu verifikasi
       paymentVerification: trx.paymentVerification || (trx.type === 'masuk' && !isInvestor ? {
         status: 'pending',      // pending | verified | problematic
@@ -893,6 +895,63 @@ class Store {
         console.warn('[Store] Failed to push deleteTransaction to Supabase:', e.message);
       }
     }, 500);
+  }
+
+  getActiveLiveSession() {
+    try {
+      const saved = localStorage.getItem('kas_juara_active_live_session');
+      if (saved === 'Sesi 1' || saved === 'Sesi 2' || saved === 'Sesi 3') {
+        return saved;
+      }
+    } catch (e) { /* ignore */ }
+    return 'Sesi 1';
+  }
+
+  setActiveLiveSession(session) {
+    const valid = ['Sesi 1', 'Sesi 2', 'Sesi 3'].includes(session) ? session : 'Sesi 1';
+    try {
+      localStorage.setItem('kas_juara_active_live_session', valid);
+    } catch (e) { /* ignore */ }
+    return valid;
+  }
+
+  getLiveSessionReport(targetDate = getLocalDateString()) {
+    const excludedCategories = ['Dana Investor', 'Bagi Hasil Investor', 'Bagi Hasil Pengelola', 'Pengembalian Modal Investor', 'Investasi Modal', 'Pelunasan Piutang'];
+    const sales = (this.state.transactions || []).filter((t) => {
+      if (t.type !== 'masuk') return false;
+      if (t.date !== targetDate) return false;
+      if (excludedCategories.includes(t.category)) return false;
+      if (t.sourceType === 'investor' || t.sourceType === 'investor_payout') return false;
+      return true;
+    });
+
+    const emptyBucket = () => ({ countTrx: 0, totalOmzet: 0, totalPasang: 0, transactions: [] });
+    const sessions = {
+      'Sesi 1': emptyBucket(),
+      'Sesi 2': emptyBucket(),
+      'Sesi 3': emptyBucket()
+    };
+    const untagged = emptyBucket();
+    const totals = { countTrx: 0, totalOmzet: 0, totalPasang: 0 };
+
+    sales.forEach((t) => {
+      const qty = (t.items && Array.isArray(t.items) && t.items.length > 0)
+        ? t.items.reduce((s, it) => s + (Number(it.qty) || 1), 0)
+        : (Number(t.itemCount) || 1);
+      const amount = Number(t.amount) || 0;
+
+      const bucket = sessions[t.liveSession] || untagged;
+      bucket.countTrx += 1;
+      bucket.totalOmzet += amount;
+      bucket.totalPasang += qty;
+      bucket.transactions.push(t);
+
+      totals.countTrx += 1;
+      totals.totalOmzet += amount;
+      totals.totalPasang += qty;
+    });
+
+    return { date: targetDate, sessions, untagged, totals };
   }
 
   /**

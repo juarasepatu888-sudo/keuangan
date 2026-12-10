@@ -202,6 +202,7 @@ export function renderTambahTransaksiPage(store, params = {}) {
     : '';
   const defaultDate = existingTrx ? (existingTrx.date || getLocalDateString()) : getLocalDateString();
   const defaultNota = existingTrx ? (existingTrx.nota || '') : '';
+  const defaultLiveSession = (existingTrx && existingTrx.liveSession) || (store.getActiveLiveSession ? store.getActiveLiveSession() : 'Sesi 1');
   const supplies = store.getSupplies ? store.getSupplies() : [];
   const belanjaFakturList = store.getBelanjaSepatuFakturList ? store.getBelanjaSepatuFakturList() : [];
   const totalInitialQty = initialItems.reduce((s, it) => s + (Number(it.qty) || 1), 0);
@@ -276,6 +277,28 @@ export function renderTambahTransaksiPage(store, params = {}) {
 
         <!-- KAS MASUK -->
         <div id="masuk-wrapper" class="${initialType === 'masuk' ? 'flex' : 'hidden'} flex-col gap-3">
+
+          <!-- SESI LIVE -->
+          <div class="glass-card glass-sheen rounded-xl p-3 flex flex-col gap-2">
+            <div class="flex items-center justify-between">
+              <span class="font-label-md text-[11px] text-on-surface font-bold flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-primary text-[16px]">live_tv</span>
+                <span>Sesi Live</span>
+              </span>
+              <span class="font-label-sm text-[9px] text-on-surface-variant">Pilih sesi live saat ini</span>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5">
+              ${['Sesi 1', 'Sesi 2', 'Sesi 3'].map((sesi) => `
+                <button
+                  type="button"
+                  data-live-session="${sesi}"
+                  class="live-session-pill py-2 px-2 rounded-lg font-label-md text-xs transition-all flex items-center justify-center gap-1 ${defaultLiveSession === sesi ? 'glass-seg-active text-primary font-bold' : 'glass-panel text-on-surface-variant font-medium'}"
+                >
+                  <span>${sesi}</span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
 
  <div class="glass-card glass-sheen rounded-xl p-3 flex flex-col gap-1">
             <div class="flex items-center justify-between">
@@ -448,7 +471,22 @@ export function initTambahTransaksiPage(router, store, params = {}) {
   const isEditMode = Boolean(editId);
   const existingTrx = isEditMode ? store.getTransactionById(editId) : null;
   let currentType = isKasir ? 'masuk' : (existingTrx ? existingTrx.type : (params.type === 'keluar' ? 'keluar' : 'masuk'));
+  let selectedLiveSession = (existingTrx && existingTrx.liveSession) || (store.getActiveLiveSession ? store.getActiveLiveSession() : 'Sesi 1');
   let selectedKategoriKeluar = (existingTrx && existingTrx.category) || KATEGORI_KELUAR[0].label;
+
+  const liveSessionPills = document.querySelectorAll('.live-session-pill');
+  liveSessionPills.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      selectedLiveSession = btn.getAttribute('data-live-session') || 'Sesi 1';
+      if (!isEditMode && store.setActiveLiveSession) {
+        store.setActiveLiveSession(selectedLiveSession);
+      }
+      liveSessionPills.forEach((b) => {
+        const active = b.getAttribute('data-live-session') === selectedLiveSession;
+        b.className = `live-session-pill py-2 px-2 rounded-lg font-label-md text-xs transition-all flex items-center justify-center gap-1 ${active ? 'glass-seg-active text-primary font-bold' : 'glass-panel text-on-surface-variant font-medium'}`;
+      });
+    });
+  });
   let receiptPhotoDataUrl = existingTrx
     ? (existingTrx.receiptPhoto || (existingTrx.type === 'keluar' ? existingTrx.photo : null) || null)
     : null;
@@ -1034,6 +1072,7 @@ export function initTambahTransaksiPage(router, store, params = {}) {
           buyer: buyerName,
           ongkir: ongkirVal,
           note: noteVal,
+          liveSession: selectedLiveSession,
           barcode: null,
           productName: primaryProduct ? primaryProduct.name : null,
           kondisi: 'Bagus',
