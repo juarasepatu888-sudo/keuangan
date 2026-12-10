@@ -20,7 +20,7 @@ export function renderInvestorPage(store, isAdmin = true) {
     <div class="page-fade-in flex-1 flex flex-col w-full bg-surface pb-28">
       ${renderHeader({
         title: 'Investasi & Modal',
-        badge: 'BAGI HASIL 60:40',
+        badge: 'BAGI HASIL 50:50',
         subtitle: 'Sesi Belanja, Target 50% & Laba Bersih',
         showBack: true,
         backRoute: 'dashboard'
@@ -40,7 +40,7 @@ export function renderInvestorPage(store, isAdmin = true) {
               <span class="text-[9px] px-1.5 py-0.2 rounded-full bg-blue-500/20 text-blue-300 font-bold">READ ONLY</span>
             </div>
             <p class="text-[11px] text-neutral-300 mt-0.5 leading-relaxed">
-              Anda dapat memantau seluruh progres penjualan sesi, capaian target 50%, pembagian laba bersih 60:40, dan mutasi kas tanpa dapat mengubah data.
+              Anda dapat memantau seluruh progres penjualan sesi, capaian target 50%, pembagian laba bersih 50:50, dan mutasi kas tanpa dapat mengubah data.
             </p>
           </div>
         </div>
@@ -80,12 +80,12 @@ export function renderInvestorPage(store, isAdmin = true) {
             </div>
           </div>
 
-          <!-- Hak Investor 60% -->
+          <!-- Hak Investor 50% -->
           <div class="glass-dark glass-sheen rounded-xl p-3 flex flex-col justify-between border-t-2 border-amber-500">
             <div class="flex items-center justify-between text-neutral-400">
               <span class="font-bold text-[10px] uppercase tracking-wider text-amber-400 flex items-center gap-1">
                 <span class="material-symbols-outlined text-[15px]">pie_chart</span>
-                Hak Investor (60%)
+                Hak Investor (50%)
               </span>
             </div>
             <div class="mt-1.5">
@@ -98,12 +98,12 @@ export function renderInvestorPage(store, isAdmin = true) {
             </div>
           </div>
 
-          <!-- Hak Pengelola 40% -->
+          <!-- Hak Pengelola 50% -->
           <div class="glass-dark glass-sheen rounded-xl p-3 flex flex-col justify-between border-t-2 border-cyan-500">
             <div class="flex items-center justify-between text-neutral-400">
               <span class="font-bold text-[10px] uppercase tracking-wider text-cyan-400 flex items-center gap-1">
                 <span class="material-symbols-outlined text-[15px]">store</span>
-                Hak Pengelola (40%)
+                Hak Pengelola (50%)
               </span>
             </div>
             <div class="mt-1.5">
@@ -141,7 +141,7 @@ export function renderInvestorPage(store, isAdmin = true) {
             <span>Ketentuan Skema Kerjasama Sesi:</span>
           </div>
           <p class="text-[11px] text-neutral-300 leading-relaxed">
-            Dalam 1 sesi pembelanjaan, saat total pasang sepatu sudah <strong>laku terjual ≥ 50%</strong>, maka <strong>keuntungan bersih</strong> (setelah dipotong modal HPP & biaya operasional) dibagi: <strong>60% untuk Investor</strong> dan <strong>40% untuk Pengelola</strong>. Hak keduanya langsung dapat dicairkan dan memotong kas toko.
+            Dalam 1 sesi pembelanjaan, saat total pasang sepatu sudah <strong>laku terjual ≥ 50%</strong>, maka <strong>keuntungan bersih</strong> (setelah dipotong modal HPP & biaya operasional) dibagi: <strong>50% untuk Investor</strong> dan <strong>50% untuk Pengelola</strong>. Hak keduanya langsung dapat dicairkan dan memotong kas toko.
           </p>
         </div>
 
@@ -151,7 +151,7 @@ export function renderInvestorPage(store, isAdmin = true) {
             <button type="button" id="tab-btn-sesi"
               class="flex-1 py-1.5 rounded-md font-bold transition-all glass-seg-active text-primary flex items-center justify-center gap-1">
               <span class="material-symbols-outlined text-[15px]">analytics</span>
-              <span>Sesi & Bagi Hasil (60:40)</span>
+              <span>Sesi & Bagi Hasil (50:50)</span>
             </button>
             <button type="button" id="tab-btn-pemodal"
               class="flex-1 py-1.5 rounded-md font-semibold transition-all text-on-surface-variant hover:text-on-surface flex items-center justify-center gap-1">
@@ -170,7 +170,7 @@ export function renderInvestorPage(store, isAdmin = true) {
               </div>
               <p class="text-sm font-bold text-white mt-1">Belum Ada Sesi Investasi</p>
               <p class="text-xs text-neutral-400 max-w-[280px]">
-                Tambahkan pemodal dan tautkan faktur belanja untuk mulai melacak capaian target 50% & pembagian laba bersih 60:40.
+                Tambahkan pemodal dan tautkan faktur belanja untuk mulai melacak capaian target 50% & pembagian laba bersih 50:50.
               </p>
               ${isAdmin ? `
               <button type="button" id="btn-empty-add-investor" class="mt-2 px-4 py-2 rounded-xl glass-primary font-bold text-xs text-primary-btn">
@@ -264,16 +264,16 @@ export function renderInvestorPage(store, isAdmin = true) {
                   </div>
                 </div>
 
-                <!-- Skema Pembagian Laba 60% : 40% -->
+                <!-- Skema Pembagian Laba 50% : 50% -->
                 <div class="glass-sheet rounded-xl p-2.5 flex flex-col gap-2.5 border border-white/10">
-                  <span class="text-[10px] font-bold uppercase tracking-wider text-neutral-400">Pembagian Hasil (60 : 40)</span>
+                  <span class="text-[10px] font-bold uppercase tracking-wider text-neutral-400">Pembagian Hasil (50 : 50)</span>
                   
                   <div class="grid grid-cols-2 gap-2">
-                    <!-- Kolom Hak Investor 60% -->
+                    <!-- Kolom Hak Investor 50% -->
                     <div class="bg-amber-950/30 border border-amber-500/30 p-2 rounded-lg flex flex-col justify-between">
                       <div>
                         <span class="text-[10px] text-amber-300 font-bold flex items-center gap-1">
-                          <span class="material-symbols-outlined text-[13px]">person</span> Hak Investor (60%)
+                          <span class="material-symbols-outlined text-[13px]">person</span> Hak Investor (50%)
                         </span>
                         <span class="text-sm font-extrabold text-amber-300 font-tabular mt-0.5 block">
                           ${isEligible ? formatRupiah(r.hakInvestor60) : 'Rp 0'}
@@ -287,11 +287,11 @@ export function renderInvestorPage(store, isAdmin = true) {
                       </div>
                     </div>
 
-                    <!-- Kolom Hak Pengelola 40% -->
+                    <!-- Kolom Hak Pengelola 50% -->
                     <div class="bg-blue-950/30 border border-blue-500/30 p-2 rounded-lg flex flex-col justify-between">
                       <div>
                         <span class="text-[10px] text-blue-300 font-bold flex items-center gap-1">
-                          <span class="material-symbols-outlined text-[13px]">store</span> Hak Pengelola (40%)
+                          <span class="material-symbols-outlined text-[13px]">store</span> Hak Pengelola (50%)
                         </span>
                         <span class="text-sm font-extrabold text-blue-300 font-tabular mt-0.5 block">
                           ${isEligible ? formatRupiah(r.hakPengelola40) : 'Rp 0'}
@@ -319,7 +319,7 @@ export function renderInvestorPage(store, isAdmin = true) {
                   <button type="button" data-quick-pay-investor="${r.investorId}" data-suggest-amount="${r.sisaBagiHasil}"
                     class="glass-amber glass-btn flex-1 h-9 rounded-xl text-amber-950 font-bold text-xs flex items-center justify-center gap-1 active:scale-95" title="Bayar bagi hasil ke investor">
                     <span class="material-symbols-outlined text-[15px]">person</span>
-                    <span class="truncate">Bayar 60%</span>
+                    <span class="truncate">Bayar 50%</span>
                   </button>
                   ` : ''}
 
@@ -327,7 +327,7 @@ export function renderInvestorPage(store, isAdmin = true) {
                   <button type="button" data-quick-pay-pengelola="${r.investorId}" data-suggest-amount="${r.sisaHakPengelola}"
                     class="glass-blue glass-btn flex-1 h-9 rounded-xl text-blue-950 font-bold text-xs flex items-center justify-center gap-1 active:scale-95" title="Cairkan hak bagi hasil pengelola">
                     <span class="material-symbols-outlined text-[15px]">store</span>
-                    <span class="truncate">Cairkan 40%</span>
+                    <span class="truncate">Cairkan 50%</span>
                   </button>
                   ` : ''}
 
@@ -348,10 +348,10 @@ export function renderInvestorPage(store, isAdmin = true) {
                         const isPengelola = p.recipient === 'pengelola';
                         const isPokok = p.type === 'pokok';
                         let badgeColor = 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30';
-                        let label = 'BAGI HASIL INVESTOR (60%)';
+                        let label = 'BAGI HASIL INVESTOR (50%)';
                         if (isPengelola) {
                           badgeColor = 'bg-blue-500/20 text-blue-300 border-blue-500/30';
-                          label = 'BAGI HASIL PENGELOLA (40%)';
+                          label = 'BAGI HASIL PENGELOLA (50%)';
                         } else if (isPokok) {
                           badgeColor = 'bg-purple-500/20 text-purple-300 border-purple-500/30';
                           label = 'PENGEMBALIAN POKOK MODAL';
@@ -597,11 +597,11 @@ export function renderInvestorPage(store, isAdmin = true) {
               <div class="grid grid-cols-3 gap-1.5" id="payout-recipient-group">
                 <label class="flex flex-col items-center justify-center p-2 rounded-xl glass-panel border border-neutral-700 cursor-pointer text-center recipient-opt">
                   <input type="radio" name="payout-recipient" value="investor" checked class="text-amber-500 focus:ring-0 mb-1" />
-                  <span class="font-bold text-amber-300 text-[11px] leading-tight">Investor (60%)</span>
+                  <span class="font-bold text-amber-300 text-[11px] leading-tight">Investor (50%)</span>
                 </label>
                 <label class="flex flex-col items-center justify-center p-2 rounded-xl glass-panel border border-neutral-700 cursor-pointer text-center recipient-opt">
                   <input type="radio" name="payout-recipient" value="pengelola" class="text-blue-500 focus:ring-0 mb-1" />
-                  <span class="font-bold text-blue-300 text-[11px] leading-tight">Pengelola (40%)</span>
+                  <span class="font-bold text-blue-300 text-[11px] leading-tight">Pengelola (50%)</span>
                 </label>
                 <label class="flex flex-col items-center justify-center p-2 rounded-xl glass-panel border border-neutral-700 cursor-pointer text-center recipient-opt">
                   <input type="radio" name="payout-recipient" value="serentak" class="text-emerald-500 focus:ring-0 mb-1" />
@@ -654,12 +654,12 @@ export function renderInvestorPage(store, isAdmin = true) {
             <div class="hidden flex flex-col gap-2 p-2.5 rounded-xl bg-neutral-900/60 border border-neutral-800" id="dual-amount-container">
               <div class="grid grid-cols-2 gap-2">
                 <div class="flex flex-col gap-1">
-                  <label class="font-bold text-amber-300 text-[11px]">Bagi Hasil Investor (60%)</label>
+                  <label class="font-bold text-amber-300 text-[11px]">Bagi Hasil Investor (50%)</label>
                   <input type="number" id="payout-amount-investor" placeholder="0" min="0"
                     class="w-full px-2.5 py-2 rounded-lg glass-input text-xs text-white font-mono font-bold" />
                 </div>
                 <div class="flex flex-col gap-1">
-                  <label class="font-bold text-blue-300 text-[11px]">Bagi Hasil Pengelola (40%)</label>
+                  <label class="font-bold text-blue-300 text-[11px]">Bagi Hasil Pengelola (50%)</label>
                   <input type="number" id="payout-amount-pengelola" placeholder="0" min="0"
                     class="w-full px-2.5 py-2 rounded-lg glass-input text-xs text-white font-mono font-bold" />
                 </div>
@@ -1011,7 +1011,7 @@ export function initInvestorPage(router, store, isAdmin = true) {
             recipient: 'investor',
             date,
             paymentMethod,
-            notes: notes ? `${notes} (Bagian Investor)` : 'Bagi Hasil 60%'
+            notes: notes ? `${notes} (Bagian Investor)` : 'Bagi Hasil 50%'
           });
         }
         if (mgrAmt > 0) {
@@ -1021,7 +1021,7 @@ export function initInvestorPage(router, store, isAdmin = true) {
             recipient: 'pengelola',
             date,
             paymentMethod,
-            notes: notes ? `${notes} (Bagian Pengelola)` : 'Bagi Hasil 40%'
+            notes: notes ? `${notes} (Bagian Pengelola)` : 'Bagi Hasil 50%'
           });
         }
 
@@ -1091,7 +1091,7 @@ export function initInvestorPage(router, store, isAdmin = true) {
       const reports = store.getInvestmentSessionReport(invId);
       if (reports && reports.length > 0) {
         const r = reports[0];
-        const text = `*LAPORAN INVESTASI & BAGI HASIL*\n*Kas Juara Sepatu*\n-----------------------------------\n👤 *Pemodal:* ${r.investorName}\n📅 *Tanggal Modal:* ${formatDate(r.date)}\n💰 *Modal Disetor:* ${formatRupiah(r.totalModal)}\n\n📦 *PROGRES SESI PEMBELANJAAN:*\n• Faktur Sesi: ${r.sessionInvoices.length > 0 ? r.sessionInvoices.join(', ') : 'Semua Belanja'}\n• Total Pasang Beli: ${r.totalBeliPasang} psg\n• Sepatu Laku: ${r.totalTerjualPasang} psg (${r.persentaseTerjual}%)\n• Status Syarat: ${r.isEligible50 ? '✅ SUDAH TERJUAL ≥ 50% (SIAP BAGI HASIL)' : '⏳ Belum 50% (Masih Berjalan)'}\n\n📊 *PERHITUNGAN KEUNTUNGAN BERSIH:*\n• Omzet Penjualan Sesi: ${formatRupiah(r.omzetPenjualan)}\n• HPP Barang Terjual: -${formatRupiah(r.hppTerjual)}\n• Biaya Operasional Sesi: -${formatRupiah(r.biayaOpsSesi)}\n• *Laba Bersih Sesi:* *${formatRupiah(r.labaBersih)}*\n\n🤝 *PEMBAGIAN HASIL (60% Investor : 40% Pengelola):*\n• *Hak Investor (60%):* *${r.isEligible50 ? formatRupiah(r.hakInvestor60) : 'Rp 0'}*\n  - Dibayarkan: ${formatRupiah(r.bagiHasilDibayar)}\n  - Sisa Hak: ${formatRupiah(r.sisaBagiHasil)}\n• *Hak Pengelola (40%):* *${r.isEligible50 ? formatRupiah(r.hakPengelola40) : 'Rp 0'}*\n  - Sudah Ditarik: ${formatRupiah(r.pengelolaDibayar)}\n  - Sisa Hak: ${formatRupiah(r.sisaHakPengelola)}\n-----------------------------------\n_Terima kasih atas transparansi dan kerjasamanya._`;
+        const text = `*LAPORAN INVESTASI & BAGI HASIL*\n*Kas Juara Sepatu*\n-----------------------------------\n👤 *Pemodal:* ${r.investorName}\n📅 *Tanggal Modal:* ${formatDate(r.date)}\n💰 *Modal Disetor:* ${formatRupiah(r.totalModal)}\n\n📦 *PROGRES SESI PEMBELANJAAN:*\n• Faktur Sesi: ${r.sessionInvoices.length > 0 ? r.sessionInvoices.join(', ') : 'Semua Belanja'}\n• Total Pasang Beli: ${r.totalBeliPasang} psg\n• Sepatu Laku: ${r.totalTerjualPasang} psg (${r.persentaseTerjual}%)\n• Status Syarat: ${r.isEligible50 ? '✅ SUDAH TERJUAL ≥ 50% (SIAP BAGI HASIL)' : '⏳ Belum 50% (Masih Berjalan)'}\n\n📊 *PERHITUNGAN KEUNTUNGAN BERSIH:*\n• Omzet Penjualan Sesi: ${formatRupiah(r.omzetPenjualan)}\n• HPP Barang Terjual: -${formatRupiah(r.hppTerjual)}\n• Biaya Operasional Sesi: -${formatRupiah(r.biayaOpsSesi)}\n• *Laba Bersih Sesi:* *${formatRupiah(r.labaBersih)}*\n\n🤝 *PEMBAGIAN HASIL (50% Investor : 50% Pengelola):*\n• *Hak Investor (50%):* *${r.isEligible50 ? formatRupiah(r.hakInvestor60) : 'Rp 0'}*\n  - Dibayarkan: ${formatRupiah(r.bagiHasilDibayar)}\n  - Sisa Hak: ${formatRupiah(r.sisaBagiHasil)}\n• *Hak Pengelola (50%):* *${r.isEligible50 ? formatRupiah(r.hakPengelola40) : 'Rp 0'}*\n  - Sudah Ditarik: ${formatRupiah(r.pengelolaDibayar)}\n  - Sisa Hak: ${formatRupiah(r.sisaHakPengelola)}\n-----------------------------------\n_Terima kasih atas transparansi dan kerjasamanya._`;
         
         navigator.clipboard.writeText(text).then(() => {
           showToast('Laporan WA berhasil disalin ke clipboard ✓', 'success');

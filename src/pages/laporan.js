@@ -424,18 +424,18 @@ export function renderLaporanPage(store, period = 'bulan') {
               </div>
               <div>
                 <h3 class="font-bold text-[11px] text-on-surface">Laporan Investasi & Bagi Hasil</h3>
-                <p class="text-[9px] text-on-surface-variant">Skema 60% Investor : 40% Pengelola (Target ≥ 50%)</p>
+                <p class="text-[9px] text-on-surface-variant">Skema 50% Investor : 50% Pengelola (Target ≥ 50%)</p>
               </div>
             </div>
             <span class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full bg-amber-500/20 text-amber-300 text-[9px] font-bold border border-amber-500/30">
-              60:40
+              50:50
             </span>
           </div>
 
           <!-- Grid KPI Investasi di Laporan -->
           <div class="grid grid-cols-2 gap-1 mt-0.5">
             <div class="glass-card rounded-lg p-1.5 flex flex-col justify-between border border-amber-500/30">
-              <span class="text-[9px] text-amber-400 font-bold uppercase tracking-wider">Hak Investor (60%)</span>
+              <span class="text-[9px] text-amber-400 font-bold uppercase tracking-wider">Hak Investor (50%)</span>
               <div class="flex items-baseline gap-1 mt-0.5">
                 <span class="text-sm font-extrabold text-amber-300 font-tabular">${formatRupiah(invSummary.totalHakInvestor60 || 0)}</span>
               </div>
@@ -443,7 +443,7 @@ export function renderLaporanPage(store, period = 'bulan') {
             </div>
 
             <div class="glass-panel rounded-lg p-1.5 flex flex-col justify-between border border-neutral-700/60">
-              <span class="text-[9px] text-blue-400 font-bold uppercase tracking-wider">Hak Pengelola (40%)</span>
+              <span class="text-[9px] text-blue-400 font-bold uppercase tracking-wider">Hak Pengelola (50%)</span>
               <div class="mt-0.5">
                 <span class="text-sm font-extrabold text-blue-300 font-tabular truncate block">${formatRupiah(invSummary.totalHakPengelola40 || 0)}</span>
               </div>
@@ -465,7 +465,7 @@ export function renderLaporanPage(store, period = 'bulan') {
                   <span class="text-[10px] font-bold ${r.isEligible50 ? 'text-emerald-400' : 'text-amber-400'}">
                     ${r.isEligible50 ? 'Laba Bersih ' + formatRupiah(r.labaBersih) : 'Target < 50%'}
                   </span>
-                  <span class="text-[9px] text-neutral-400">Inv 60%: ${formatRupiah(r.hakInvestor60)} • Peng 40%: ${formatRupiah(r.hakPengelola40)}</span>
+                  <span class="text-[9px] text-neutral-400">Inv 50%: ${formatRupiah(r.hakInvestor60)} • Peng 50%: ${formatRupiah(r.hakPengelola40)}</span>
                 </div>
               </div>
             `).join('')}

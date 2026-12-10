@@ -2298,12 +2298,12 @@ class Store {
 
     // Catat ke Buku Kas Toko sebagai Kas Keluar
     let category = 'Bagi Hasil Investor';
-    let title = `Bagi Hasil (60%): ${inv.investorName}`;
+    let title = `Bagi Hasil (50%): ${inv.investorName}`;
     let sourceType = 'investor_payout';
 
     if (recipient === 'pengelola') {
       category = 'Bagi Hasil Pengelola';
-      title = `Bagi Hasil (40%) Pengelola: ${inv.investorName}`;
+      title = `Bagi Hasil (50%) Pengelola: ${inv.investorName}`;
       sourceType = 'manager_payout';
     } else if (type === 'pokok') {
       category = 'Pengembalian Modal Investor';
@@ -2530,19 +2530,19 @@ class Store {
       // Laba Bersih = Laba Kotor - Biaya Operasional Sesi
       const labaBersih = Math.max(0, labaKotor - biayaOpsSesi);
 
-      // 6. Skema Bagi Hasil (60% Investor : 40% Pengelola HANYA jika terjual >= 50%)
-      const hakInvestor60 = isEligible50 ? Math.round(labaBersih * 0.60) : 0;
-      const hakPengelola40 = isEligible50 ? Math.round(labaBersih * 0.40) : 0;
+      // 6. Skema Bagi Hasil (50% Investor : 50% Pengelola HANYA jika terjual >= 50%)
+      const hakInvestor60 = isEligible50 ? Math.round(labaBersih * 0.50) : 0;
+      const hakPengelola40 = isEligible50 ? Math.max(0, labaBersih - hakInvestor60) : 0;
 
       // 7. Riwayat Payouts
       const payouts = Array.isArray(inv.payouts) ? inv.payouts : [];
-      // Bagi Hasil Investor (60%)
+      // Bagi Hasil Investor (50%)
       const bagiHasilDibayar = payouts
         .filter((p) => (p.recipient === 'investor' || !p.recipient) && p.type === 'bagi_hasil')
         .reduce((s, p) => s + (Number(p.amount) || 0), 0);
       const sisaBagiHasil = Math.max(0, hakInvestor60 - bagiHasilDibayar);
 
-      // Bagi Hasil Pengelola (40%)
+      // Bagi Hasil Pengelola (50%)
       const pengelolaDibayar = payouts
         .filter((p) => p.recipient === 'pengelola' && p.type === 'bagi_hasil')
         .reduce((s, p) => s + (Number(p.amount) || 0), 0);

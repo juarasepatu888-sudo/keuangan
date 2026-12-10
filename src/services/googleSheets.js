@@ -1826,7 +1826,7 @@ export async function syncAllToGoogleSheets(store, explicitSpreadsheetId = null)
     const jumlahPemodalAktif = investors.length || (totalDanaInvestor > 0 ? 1 : 0);
 
     const invHeaderRowIndex = dashboardRows.length;
-    dashboardRows.push(['[9] LAPORAN INVESTASI & BAGI HASIL (60% Investor : 40% Pengelola)', '', '', '']);
+    dashboardRows.push(['[9] LAPORAN INVESTASI & BAGI HASIL (50% Investor : 50% Pengelola)', '', '', '']);
     dashboardRows.push(['KETERANGAN', 'NOMINAL (RP)', 'JUMLAH', 'CATATAN']);
     dashboardRows.push([
       'Total Dana Masuk dari Investor',
@@ -1835,16 +1835,16 @@ export async function syncAllToGoogleSheets(store, explicitSpreadsheetId = null)
       'Dana modal investor yang telah masuk ke kas toko'
     ]);
     dashboardRows.push([
-      'Total Bagi Hasil Dibayar (Investor 60%)',
+      'Total Bagi Hasil Dibayar (Investor 50%)',
       totalBagiHasilInvestor,
       investors.reduce((sum, inv) => sum + (Array.isArray(inv.payouts) ? inv.payouts.filter((p) => p.recipient === 'investor' || p.type === 'bagi_hasil').length : 0), 0) + ' Kali',
-      'Kas Keluar: Pembayaran hak 60% ke investor'
+      'Kas Keluar: Pembayaran hak 50% ke investor'
     ]);
     dashboardRows.push([
-      'Total Bagi Hasil Dibayar (Pengelola 40%)',
+      'Total Bagi Hasil Dibayar (Pengelola 50%)',
       totalBagiHasilPengelola,
       investors.reduce((sum, inv) => sum + (Array.isArray(inv.payouts) ? inv.payouts.filter((p) => p.recipient === 'pengelola').length : 0), 0) + ' Kali',
-      'Kas Keluar: Pembayaran hak 40% ke pengelola'
+      'Kas Keluar: Pembayaran hak 50% ke pengelola'
     ]);
     dashboardRows.push([
       'Total Pengembalian Modal Investor',
@@ -1881,7 +1881,7 @@ export async function syncAllToGoogleSheets(store, explicitSpreadsheetId = null)
         `TOTAL (${investors.length} Pemodal)`,
         totalDanaInvestor,
         totalBagiHasilInvestor,
-        `Pengelola: Rp ${totalBagiHasilPengelola.toLocaleString('id-ID')} (40%)`
+        `Pengelola: Rp ${totalBagiHasilPengelola.toLocaleString('id-ID')} (50%)`
       ]);
     } else {
       dashboardRows.push(['Belum ada data pemodal', 0, 0, '-']);
@@ -2347,19 +2347,19 @@ export async function syncAllToGoogleSheets(store, explicitSpreadsheetId = null)
     const investorsList = store.getInvestors ? store.getInvestors() : [];
 
     const investorSheetRows = [
-      ['LAPORAN INVESTASI & SKEMA BAGI HASIL (60% INVESTOR : 40% PENGELOLA)', shop.name || 'Kas Juara Sepatu'],
+      ['LAPORAN INVESTASI & SKEMA BAGI HASIL (50% INVESTOR : 50% PENGELOLA)', shop.name || 'Kas Juara Sepatu'],
       ['Waktu Sinkronisasi', nowStr],
-      ['Ketentuan Skema', 'Bagi Hasil 60:40 aktif jika dalam 1 sesi pembelanjaan telah terjual >= 50%'],
+      ['Ketentuan Skema', 'Bagi Hasil 50:50 aktif jika dalam 1 sesi pembelanjaan telah terjual >= 50%'],
       ['', '', ''],
 
       ['[1] RINGKASAN MODAL & KEWAJIBAN BAGI HASIL', 'NOMINAL (RP)', 'KETERANGAN'],
       ['Total Modal Diterima', invSummary.totalInvested || totalDanaInvestor || 0, `Akumulasi modal dari ${investorsList.length} pemodal`],
       ['Sisa Modal Pokok', invSummary.totalPokokSisa || 0, 'Sisa modal pokok yang belum dikembalikan'],
       ['Modal Pokok Sudah Dikembalikan', invSummary.totalPokokDikembalikan || 0, 'Realisasi pengembalian modal pokok'],
-      ['Total Hak Bagi Hasil Investor (60%)', invSummary.totalHakInvestor60 || 0, 'Bagian keuntungan 60% pemodal (sesi >= 50%)'],
+      ['Total Hak Bagi Hasil Investor (50%)', invSummary.totalHakInvestor60 || 0, 'Bagian keuntungan 50% pemodal (sesi >= 50%)'],
       ['Bagi Hasil Investor Sudah Ditransfer', invSummary.totalBagiHasilDibayar || 0, 'Total bagi hasil yang telah ditransfer ke pemodal'],
       ['Sisa Hak Bagi Hasil Investor', invSummary.totalSisaBagiHasil || 0, 'Kewajiban bagi hasil investor yang belum ditransfer'],
-      ['Total Hak Pengelola (40%)', invSummary.totalHakPengelola40 || 0, 'Bagian keuntungan 40% pengelola toko (sesi >= 50%)'],
+      ['Total Hak Pengelola (50%)', invSummary.totalHakPengelola40 || 0, 'Bagian keuntungan 50% pengelola toko (sesi >= 50%)'],
       ['Hak Pengelola Sudah Ditarik', invSummary.totalPengelolaDibayar || 0, 'Total bagi hasil pengelola yang sudah dicairkan'],
       ['Sisa Hak Pengelola (Mengendap di Toko)', invSummary.totalSisaHakPengelola || 0, 'Hak pengelola yang belum ditarik / masih mengendap'],
       ['Jumlah Sesi Siap Bagi Hasil', `${invSummary.countEligible50 || 0} dari ${sessionReports.length} Sesi`, 'Sesi yang sudah mencapai penjualan >= 50%'],
@@ -2381,10 +2381,10 @@ export async function syncAllToGoogleSheets(store, explicitSpreadsheetId = null)
         'HPP Terjual (Rp)',
         'Biaya Operasional (Rp)',
         'Laba Bersih Sesi (Rp)',
-        'Hak Investor 60% (Rp)',
+        'Hak Investor 50% (Rp)',
         'Investor Dibayar (Rp)',
         'Sisa Investor (Rp)',
-        'Hak Pengelola 40% (Rp)',
+        'Hak Pengelola 50% (Rp)',
         'Pengelola Ditarik (Rp)',
         'Sisa Pengelola (Rp)',
         'Sisa Pokok (Rp)'
@@ -2442,8 +2442,8 @@ export async function syncAllToGoogleSheets(store, explicitSpreadsheetId = null)
           grandTotalPayout += Number(p.amount) || 0;
           const isPengelola = p.recipient === 'pengelola';
           const jenisLabel = isPengelola
-            ? 'Bagi Hasil Pengelola (40%)'
-            : (p.type === 'pokok' ? 'Pengembalian Modal Pokok' : 'Bagi Hasil Investor (60%)');
+            ? 'Bagi Hasil Pengelola (50%)'
+            : (p.type === 'pokok' ? 'Pengembalian Modal Pokok' : 'Bagi Hasil Investor (50%)');
 
           investorSheetRows.push([
             payoutRowIdx++,
