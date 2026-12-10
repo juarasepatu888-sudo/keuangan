@@ -188,7 +188,7 @@ export function renderTambahTransaksiPage(store, params = {}) {
   const globalSisaPasang = Number(stockReport.summary?.totalSisaPasang) || 0;
 
   const defaultBuyer = existingTrx ? (existingTrx.buyer || '') : '';
-  const defaultOngkir = existingTrx ? (existingTrx.ongkir || 'FO') : 'FO';
+  const defaultOngkir = existingTrx ? (existingTrx.ongkir || 'COD') : 'COD';
   const defaultNote = existingTrx ? (existingTrx.note || '') : '';
   const defaultKeterangan = existingTrx ? (existingTrx.title || existingTrx.keterangan || '') : '';
   const defaultCategory = existingTrx ? (existingTrx.category || KATEGORI_KELUAR[0].label) : KATEGORI_KELUAR[0].label;
@@ -328,9 +328,9 @@ export function renderTambahTransaksiPage(store, params = {}) {
               <span class="font-label-sm text-[10px] text-on-surface-variant">Pilih Layanan</span>
             </div>
             <div class="grid grid-cols-3 gap-2">
-              <label class="ongkir-radio-card cursor-pointer p-2.5 rounded-xl border-2 ${defaultOngkir === 'FO' ? 'glass-chip-btn text-primary border-2 border-primary' : 'glass-chip-btn text-on-surface-variant'} flex flex-col items-center justify-center text-center transition-all"><input type="radio" name="ongkirOption" value="FO" ${defaultOngkir === 'FO' ? 'checked' : ''} class="hidden" /><span class="font-label-md text-sm font-bold tracking-tight">FO</span><span class="text-[10px]">Free Ongkir</span></label>
-              <label class="ongkir-radio-card cursor-pointer p-2.5 rounded-xl border ${defaultOngkir === 'COD' ? 'glass-chip-btn border-2 border-primary text-primary' : 'glass-chip-btn text-on-surface-variant'} flex flex-col items-center justify-center text-center transition-all"><input type="radio" name="ongkirOption" value="COD" ${defaultOngkir === 'COD' ? 'checked' : ''} class="hidden" /><span class="font-label-md text-sm font-bold tracking-tight text-on-surface">COD</span><span class="text-[10px] text-on-surface-variant">Bayar di Tempat</span></label>
-              <label class="ongkir-radio-card cursor-pointer p-2.5 rounded-xl border ${defaultOngkir === 'SHOPEE' ? 'glass-chip-btn border-2 border-primary text-primary' : 'glass-chip-btn text-on-surface-variant'} flex flex-col items-center justify-center text-center transition-all"><input type="radio" name="ongkirOption" value="SHOPEE" ${defaultOngkir === 'SHOPEE' ? 'checked' : ''} class="hidden" /><span class="font-label-md text-sm font-bold tracking-tight text-on-surface">SHOPEE</span><span class="text-[10px] text-on-surface-variant">Marketplace</span></label>
+              <label class="ongkir-radio-card cursor-pointer p-2.5 rounded-xl ${defaultOngkir === 'FO' ? 'border-2 border-primary bg-secondary-container text-primary shadow-sm' : 'border glass-chip-btn text-on-surface-variant'} flex flex-col items-center justify-center text-center transition-all"><input type="radio" name="ongkirOption" value="FO" ${defaultOngkir === 'FO' ? 'checked' : ''} class="hidden" /><span class="font-label-md text-sm font-bold tracking-tight ${defaultOngkir === 'FO' ? 'text-primary' : 'text-on-surface'}">FO</span><span class="text-[10px] ${defaultOngkir === 'FO' ? '' : 'text-on-surface-variant'}">Free Ongkir</span></label>
+              <label class="ongkir-radio-card cursor-pointer p-2.5 rounded-xl ${defaultOngkir === 'COD' ? 'border-2 border-primary bg-secondary-container text-primary shadow-sm' : 'border glass-chip-btn text-on-surface-variant'} flex flex-col items-center justify-center text-center transition-all"><input type="radio" name="ongkirOption" value="COD" ${defaultOngkir === 'COD' ? 'checked' : ''} class="hidden" /><span class="font-label-md text-sm font-bold tracking-tight ${defaultOngkir === 'COD' ? 'text-primary' : 'text-on-surface'}">COD</span><span class="text-[10px] ${defaultOngkir === 'COD' ? '' : 'text-on-surface-variant'}">Bayar di Tempat</span></label>
+              <label class="ongkir-radio-card cursor-pointer p-2.5 rounded-xl ${defaultOngkir === 'SHOPEE' ? 'border-2 border-primary bg-secondary-container text-primary shadow-sm' : 'border glass-chip-btn text-on-surface-variant'} flex flex-col items-center justify-center text-center transition-all"><input type="radio" name="ongkirOption" value="SHOPEE" ${defaultOngkir === 'SHOPEE' ? 'checked' : ''} class="hidden" /><span class="font-label-md text-sm font-bold tracking-tight ${defaultOngkir === 'SHOPEE' ? 'text-primary' : 'text-on-surface'}">SHOPEE</span><span class="text-[10px] ${defaultOngkir === 'SHOPEE' ? '' : 'text-on-surface-variant'}">Marketplace</span></label>
             </div>
           </div>
 
@@ -1011,7 +1011,7 @@ export function initTambahTransaksiPage(router, store, params = {}) {
         const buyerName = (document.getElementById('input-buyer-name') && document.getElementById('input-buyer-name').value.trim()) || '';
         const noteVal = (document.getElementById('input-notes') && document.getElementById('input-notes').value.trim()) || '';
         const ongkirRadio = document.querySelector('input[name="ongkirOption"]:checked');
-        const ongkirVal = ongkirRadio ? ongkirRadio.value : 'FO';
+        const ongkirVal = ongkirRadio ? ongkirRadio.value : 'COD';
         const totalAmount = validItems.reduce((s, it) => s + (Number(it.totalPrice) || 0), 0);
         const totalQty = validItems.reduce((s, it) => s + (Number(it.qty) || 1), 0);
         const itemNames = validItems.filter((it) => it.name).map((it) => it.name);
