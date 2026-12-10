@@ -3,6 +3,7 @@ import { renderHeader, bindHeaderEvents } from '../components/header.js';
 import { showToast } from '../components/toast.js';
 
 export function renderLaporanStockPage(store) {
+  const isKasir = store.isKasir ? store.isKasir() : false;
   const shop = store.getShop ? store.getShop() : { name: 'Kas Juara Sepatu', subName: 'Cengkareng Jakarta Barat' };
   const report = store.getRealtimeStockReport();
   const summary = report.summary;
@@ -14,7 +15,7 @@ export function renderLaporanStockPage(store) {
         badge: 'REAL-TIME',
         subtitle: 'Total Sisa Sepatu Belum Terjual',
         showBack: true,
-        backRoute: 'laporan'
+        backRoute: isKasir ? 'pasok' : 'laporan'
       })}
 
       <div class="flex flex-col w-full px-4 pt-3 gap-3.5">
@@ -42,7 +43,7 @@ export function renderLaporanStockPage(store) {
         </section>
 
         <!-- KPI 2 Cards: Sisa Belum Terjual & Modal Aset Stok (Aktual) -->
-        <section class="grid grid-cols-2 gap-1.5">
+        <section class="grid ${isKasir ? 'grid-cols-1' : 'grid-cols-2'} gap-1.5">
           <!-- Card 1: Total Sisa Pasang -->
           <div class="glass-card glass-sheen rounded-xl p-2.5 flex flex-col justify-between border-t-2 border-emerald-500">
             <div class="flex items-center justify-between text-neutral-400 text-xs">
@@ -60,6 +61,7 @@ export function renderLaporanStockPage(store) {
             </div>
           </div>
 
+          ${isKasir ? '' : `
           <!-- Card 2: Nilai Modal Aset Tertahan (HPP) -->
           <div class="glass-card glass-sheen rounded-xl p-2.5 flex flex-col justify-between border-t-2 border-primary">
             <div class="flex items-center justify-between text-neutral-400 text-xs">
@@ -75,6 +77,7 @@ export function renderLaporanStockPage(store) {
               <span class="text-[10px] text-neutral-400 block mt-0.5">Uang modal tertahan di stok</span>
             </div>
           </div>
+          `}
         </section>
 
         <!-- Condition & Health Breakdown Section -->
@@ -176,7 +179,7 @@ export function renderLaporanStockPage(store) {
         </div>
 
         <!-- Action Bar: Print & Download Report -->
-        <section class="grid grid-cols-2 gap-1.5 pt-2">
+        <section class="grid ${isKasir ? 'grid-cols-1' : 'grid-cols-2'} gap-1.5 pt-2">
           <button 
             type="button" 
             id="btn-print-stock"
@@ -186,6 +189,7 @@ export function renderLaporanStockPage(store) {
             <span>Cetak Slip Stok</span>
           </button>
 
+          ${isKasir ? '' : `
           <button 
             type="button" 
             id="btn-export-csv"
@@ -194,6 +198,7 @@ export function renderLaporanStockPage(store) {
             <span class="material-symbols-outlined text-[19px] text-cyan-400">download</span>
             <span>Ekspor Data CSV</span>
           </button>
+          `}
         </section>
 
       </div>
@@ -203,6 +208,8 @@ export function renderLaporanStockPage(store) {
 
 export function initLaporanStockPage(router, store) {
   bindHeaderEvents(router);
+  const isKasir = store.isKasir ? store.isKasir() : false;
+  const isAtasan = store.isAtasan ? store.isAtasan() : false;
 
   let currentFilter = 'all'; // 'all' | 'bagus' | 'minus' | 'menipis' | 'habis'
   let searchQuery = '';
@@ -396,12 +403,14 @@ export function initLaporanStockPage(router, store) {
           </div>
 
           <!-- Bottom Metric Breakdown Strip (Data Aktual) -->
-          <div class="grid grid-cols-3 gap-2 pt-2 border-t border-neutral-800/80 bg-neutral-900/40 rounded-lg p-1.5 text-[10px]">
+          <div class="grid ${isKasir ? 'grid-cols-2' : 'grid-cols-3'} gap-2 pt-2 border-t border-neutral-800/80 bg-neutral-900/40 rounded-lg p-1.5 text-[10px]">
+            ${isKasir ? '' : `
             <div class="flex flex-col">
               <span class="text-[10px] text-neutral-400">Harga Modal</span>
               <span class="font-bold text-neutral-200 font-tabular">${formatRupiah(item.buyPrice)}</span>
               <span class="text-[9px] text-neutral-500">Aset: ${formatRupiah(item.totalNilaiBeli)}</span>
             </div>
+            `}
 
             <div class="flex flex-col">
               <span class="text-[10px] text-neutral-400">Harga Jual</span>
@@ -419,10 +428,10 @@ export function initLaporanStockPage(router, store) {
           <!-- Quick Cashier Action -->
           <div class="flex items-center justify-between pt-1">
             <span class="text-[10px] text-neutral-400">
-              Riwayat: Masuk <b class="text-neutral-200">${item.totalMasuk}</b> â€¢ Terjual <b class="text-emerald-400">${item.totalTerjual}</b>
+              Riwayat: Masuk <b class="text-neutral-200">${item.totalMasuk}</b> • Terjual <b class="text-emerald-400">${item.totalTerjual}</b>
             </span>
 
-            ${item.sisaStock > 0 ? `
+            ${isAtasan ? '' : (item.sisaStock > 0 ? `
               <button 
                 type="button" 
                 class="btn-quick-sell px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-[11px] font-bold border border-emerald-500/40 flex items-center gap-1 active:scale-95 transition-all"
@@ -435,7 +444,7 @@ export function initLaporanStockPage(router, store) {
               </button>
             ` : `
               <span class="text-[10px] text-neutral-500 italic">Stok sudah habis</span>
-            `}
+            `)}
           </div>
 
         </div>

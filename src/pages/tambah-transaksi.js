@@ -143,7 +143,8 @@ function renderSaleItemCard(item, index, totalItems) {
 export function renderTambahTransaksiPage(store, params = {}) {
   const isEdit = Boolean(params && params.editId);
   const existingTrx = isEdit ? store.getTransactionById(params.editId) : null;
-  const initialType = existingTrx ? existingTrx.type : (params.type === 'keluar' ? 'keluar' : 'masuk');
+  const isKasir = store.isKasir ? store.isKasir() : false;
+  const initialType = isKasir ? 'masuk' : (existingTrx ? existingTrx.type : (params.type === 'keluar' ? 'keluar' : 'masuk'));
 
   let initialItems = [];
   if (isEdit && existingTrx && existingTrx.items && existingTrx.items.length > 0) {
@@ -213,15 +214,15 @@ export function renderTambahTransaksiPage(store, params = {}) {
       <form id="form-tambah-trx" novalidate class="flex flex-col w-full px-4 pt-3 pb-24 gap-4">
         <input type="hidden" id="edit-trx-id" value="${isEdit ? params.editId : ''}" />
 
-        <div class="w-full glass-track p-1.5 rounded-xl flex items-center gap-1.5">
+         <div class="w-full glass-track p-1.5 rounded-xl flex items-center gap-1.5">
  <button type="button" id="btn-switch-masuk" class="flex-1 py-3 px-3 rounded-lg flex items-center justify-center gap-2 transition-all duration-200 ${initialType === 'masuk' ? 'glass-seg-active text-primary font-bold' : 'text-on-surface-variant'}">
  <span class="w-5 h-5 rounded-full ${initialType === 'masuk' ? 'bg-secondary-fixed text-primary' : 'glass-chip text-on-surface-variant'} flex items-center justify-center"><span class="material-symbols-outlined text-[14px]">arrow_downward</span></span>
             <span class="font-label-md text-xs font-bold">+ Kas Masuk (Jual)</span>
           </button>
- <button type="button" id="btn-switch-keluar" class="flex-1 py-3 px-3 rounded-lg flex items-center justify-center gap-2 transition-all duration-200 ${initialType === 'keluar' ? 'glass-seg-active text-rose-800 font-bold' : 'text-on-surface-variant'}">
+ ${isKasir ? '' : `<button type="button" id="btn-switch-keluar" class="flex-1 py-3 px-3 rounded-lg flex items-center justify-center gap-2 transition-all duration-200 ${initialType === 'keluar' ? 'glass-seg-active text-rose-800 font-bold' : 'text-on-surface-variant'}">
  <span class="w-5 h-5 rounded-full ${initialType === 'keluar' ? 'bg-rose-100 text-rose-800' : 'glass-chip text-on-surface-variant'} flex items-center justify-center"><span class="material-symbols-outlined text-[14px]">arrow_upward</span></span>
             <span class="font-label-md text-xs font-medium">- Kas Keluar</span>
-          </button>
+          </button>`}
         </div>
 
         <!-- TANGGAL TRANSAKSI (PALING ATAS) -->
@@ -442,10 +443,11 @@ export function renderTambahTransaksiPage(store, params = {}) {
 
 export function initTambahTransaksiPage(router, store, params = {}) {
   bindHeaderEvents(router);
+  const isKasir = store.isKasir ? store.isKasir() : false;
   const editId = (params && params.editId) || (document.getElementById('edit-trx-id') && document.getElementById('edit-trx-id').value) || '';
   const isEditMode = Boolean(editId);
   const existingTrx = isEditMode ? store.getTransactionById(editId) : null;
-  let currentType = existingTrx ? existingTrx.type : (params.type === 'keluar' ? 'keluar' : 'masuk');
+  let currentType = isKasir ? 'masuk' : (existingTrx ? existingTrx.type : (params.type === 'keluar' ? 'keluar' : 'masuk'));
   let selectedKategoriKeluar = (existingTrx && existingTrx.category) || KATEGORI_KELUAR[0].label;
   let receiptPhotoDataUrl = existingTrx
     ? (existingTrx.receiptPhoto || (existingTrx.type === 'keluar' ? existingTrx.photo : null) || null)
@@ -519,6 +521,7 @@ export function initTambahTransaksiPage(router, store, params = {}) {
   const dateTypeLabel = document.getElementById('label-trx-date-type');
 
   function updateType(type) {
+    if (isKasir && type !== 'masuk') return;
     currentType = type;
     if (currentType === 'masuk') {
       if (dateTypeLabel) dateTypeLabel.textContent = 'Tanggal Kas Masuk';

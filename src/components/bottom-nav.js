@@ -1,7 +1,11 @@
 // Bottom Navigation Component
 
-export function renderBottomNav(activeRoute = 'dashboard', isAdmin = true) {
-  const tabs = [
+export function renderBottomNav(activeRoute = 'dashboard', roleOrIsAdmin = 'admin') {
+  const role = typeof roleOrIsAdmin === 'boolean'
+    ? (roleOrIsAdmin ? 'admin' : 'atasan')
+    : (roleOrIsAdmin || 'admin');
+
+  const allTabs = [
     { route: 'dashboard', icon: 'storefront', label: 'Dashboard' },
     { route: 'pasok', icon: 'inventory_2', label: 'Stock' },
     { route: 'transaksi', icon: 'point_of_sale', label: 'Transaksi' },
@@ -10,14 +14,26 @@ export function renderBottomNav(activeRoute = 'dashboard', isAdmin = true) {
     { route: 'laporan', icon: 'analytics', label: 'Laporan' },
   ];
 
+  // Kasir hanya memiliki akses ke Stock, Transaksi, dan Kirim
+  const tabs = role === 'kasir'
+    ? allTabs.filter((t) => ['pasok', 'transaksi', 'pengiriman'].includes(t.route))
+    : allTabs;
+
   // Badge role — ditampilkan di pojok kanan atas nav
-  const roleBadge = isAdmin
-    ? `<span class="absolute top-1 right-2 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[8px] font-bold bg-emerald-900/80 text-emerald-300 border border-emerald-700/60 tracking-wide">
+  let roleBadge = '';
+  if (role === 'admin') {
+    roleBadge = `<span class="absolute top-1 right-2 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[8px] font-bold bg-emerald-900/80 text-emerald-300 border border-emerald-700/60 tracking-wide">
         <span class="material-symbols-outlined text-[9px]">manage_accounts</span>ADMIN
-       </span>`
-    : `<span class="absolute top-1 right-2 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[8px] font-bold bg-blue-900/80 text-blue-300 border border-blue-700/60 tracking-wide">
+       </span>`;
+  } else if (role === 'kasir') {
+    roleBadge = `<span class="absolute top-1 right-2 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[8px] font-bold bg-amber-900/80 text-amber-300 border border-amber-700/60 tracking-wide">
+        <span class="material-symbols-outlined text-[9px]">point_of_sale</span>KASIR
+       </span>`;
+  } else {
+    roleBadge = `<span class="absolute top-1 right-2 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[8px] font-bold bg-blue-900/80 text-blue-300 border border-blue-700/60 tracking-wide">
         <span class="material-symbols-outlined text-[9px]">visibility</span>ATASAN
        </span>`;
+  }
 
   return `
     <nav class="w-full bg-black shadow-[0_-4px_25px_rgba(0,0,0,0.6)] border-t border-neutral-800 select-none pb-1 sm:pb-2 pt-1 relative" style="background-color: #000000 !important;">

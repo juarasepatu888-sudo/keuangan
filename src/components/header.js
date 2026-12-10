@@ -10,6 +10,11 @@ export function renderHeader({
   backRoute = 'dashboard',
   rightAction = null // { label, icon, actionId }
 } = {}) {
+  let isKasir = false;
+  try {
+    isKasir = sessionStorage.getItem('kas_juara_role') === 'kasir';
+  } catch (_) {}
+  const logoTarget = isKasir ? 'transaksi' : 'dashboard';
   return `
     <header class="app-header sticky top-0 w-full z-40 bg-black shadow-[0_4px_20px_rgba(0,0,0,0.4)] pt-safe border-b border-neutral-800" style="background-color: #000000 !important;">
       <div class="h-16 px-4 md:px-6 flex items-center justify-between">
@@ -24,7 +29,7 @@ export function renderHeader({
               <span class="material-symbols-outlined text-[24px]">arrow_back</span>
             </button>
           ` : `
-            <div class="h-10 px-2 rounded-xl bg-neutral-900 border border-neutral-800 flex items-center justify-center shadow-xs shrink-0 overflow-hidden cursor-pointer hover:border-neutral-700 transition-all" data-nav="dashboard" title="Juara Sepatu">
+            <div class="h-10 px-2 rounded-xl bg-neutral-900 border border-neutral-800 flex items-center justify-center shadow-xs shrink-0 overflow-hidden cursor-pointer hover:border-neutral-700 transition-all" data-nav="${logoTarget}" title="Juara Sepatu">
               <img src="${logoJuara}" alt="Juara Sepatu" class="h-7 w-auto max-w-[72px] object-contain" />
             </div>
           `}
@@ -71,14 +76,14 @@ export function renderHeader({
             >
               <span class="material-symbols-outlined text-[16px]">lock</span>
             </button>
-            <button 
+            ${!isKasir ? `<button 
               type="button" 
               data-nav="pengaturan" 
               class="w-8 h-8 rounded-full bg-neutral-800 hover:bg-neutral-700 text-neutral-200 hover:text-white flex items-center justify-center ml-0.5 shadow-sm border border-neutral-700 active:scale-90 transition-all"
               aria-label="Pengaturan Toko"
             >
               <span class="material-symbols-outlined text-[18px]">settings</span>
-            </button>
+            </button>` : ''}
           `}
         </div>
       </div>

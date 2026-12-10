@@ -759,10 +759,10 @@ class Store {
     this.notify();
   }
 
-  // ── Role Management (Admin vs Atasan) ─────────────────────────────────────
+  // ── Role Management (Admin vs Atasan vs Kasir) ────────────────────────────
   /**
    * Dapatkan role yang sedang aktif dari sessionStorage.
-   * @returns {'admin'|'atasan'|null}
+   * @returns {'admin'|'atasan'|'kasir'|null}
    */
   getRole() {
     try {
@@ -774,7 +774,7 @@ class Store {
 
   /**
    * Set role setelah login berhasil.
-   * @param {'admin'|'atasan'} role
+   * @param {'admin'|'atasan'|'kasir'} role
    */
   setRole(role) {
     try {
@@ -790,6 +790,22 @@ class Store {
    */
   isAdmin() {
     return this.getRole() === 'admin';
+  }
+
+  /**
+   * Cek apakah user yang login adalah Kasir.
+   * @returns {boolean}
+   */
+  isKasir() {
+    return this.getRole() === 'kasir';
+  }
+
+  /**
+   * Cek apakah user yang login adalah Atasan (read-only penuh).
+   * @returns {boolean}
+   */
+  isAtasan() {
+    return this.getRole() === 'atasan';
   }
 
   /**

@@ -4,6 +4,7 @@ import { showToast } from '../components/toast.js';
 import { fetchNewSuppliesFromGoogleSheets, commitImportedSupplies, clearInputSheet } from '../services/googleSheets.js';
 
 export function renderBarangMasukListPage(store, filterStatus = 'all', isAdmin = true) {
+  const isKasir = store.isKasir ? store.isKasir() : false;
   const supplies = store.getSupplies();
   
   const stockReport = store.getRealtimeStockReport ? store.getRealtimeStockReport() : { summary: { totalSisaPasang: 0 } };
@@ -21,7 +22,8 @@ export function renderBarangMasukListPage(store, filterStatus = 'all', isAdmin =
 
       <div class="flex flex-col w-full px-4 pt-3 pb-6 gap-3">
         <!-- KPI Belanja & Sisa Stock Cards -->
-        <section class="grid grid-cols-2 gap-2">
+        <section class="grid ${isKasir ? 'grid-cols-1' : 'grid-cols-2'} gap-2">
+          ${isKasir ? '' : `
           <div class="glass-card glass-sheen rounded-lg p-2.5 flex flex-col justify-between">
             <span class="font-label-sm text-[11px] text-on-surface-variant font-semibold flex items-center gap-1">
               <span class="material-symbols-outlined text-[14px] text-primary">local_shipping</span>
@@ -34,6 +36,7 @@ export function renderBarangMasukListPage(store, filterStatus = 'all', isAdmin =
               <span id="kpi-count-belanja" class="font-body-sm text-[10px] text-on-surface-variant mt-0.5 block">${supplies.length} Transaksi Belanja</span>
             </div>
           </div>
+          `}
 
           <div class="glass-card glass-sheen rounded-lg p-2.5 flex flex-col justify-between border-t-2 border-emerald-500">
             <span class="font-label-sm text-[11px] text-emerald-400 font-semibold flex items-center gap-1">
@@ -50,7 +53,7 @@ export function renderBarangMasukListPage(store, filterStatus = 'all', isAdmin =
         </section>
 
         <!-- Action Buttons: Belanja Baru, Laporan Sisa Stock -->
-        <div class="grid grid-cols-2 gap-2">
+        <div class="grid ${isKasir ? 'grid-cols-1' : 'grid-cols-2'} gap-2">
           ${isAdmin ? `<button 
             type="button" 
             id="btn-goto-tambah-pasok"
@@ -58,7 +61,7 @@ export function renderBarangMasukListPage(store, filterStatus = 'all', isAdmin =
           >
             <span class="material-symbols-outlined text-[16px]">add_box</span>
             <span class="font-bold">+ Belanja Baru</span>
-          </button>` : `<div class="h-10 rounded-lg glass-panel flex items-center justify-center gap-1 font-label-md text-[10px] text-on-surface-variant">
+          </button>` : isKasir ? '' : `<div class="h-10 rounded-lg glass-panel flex items-center justify-center gap-1 font-label-md text-[10px] text-on-surface-variant">
             <span class="material-symbols-outlined text-[13px]">visibility</span>
             <span>Mode Lihat Saja</span>
           </div>`}
@@ -241,6 +244,7 @@ export function renderBarangMasukListPage(store, filterStatus = 'all', isAdmin =
 
 export function initBarangMasukListPage(router, store, initialFilter = 'all', isAdmin = true) {
   bindHeaderEvents(router);
+  const isKasir = store.isKasir ? store.isKasir() : false;
 
   let currentFilter = initialFilter;
   let searchQuery = '';
@@ -363,8 +367,10 @@ export function initBarangMasukListPage(router, store, initialFilter = 'all', is
               <span class="text-on-surface-variant truncate">• ${supply.itemsCount || 1} Pasang • ${supply.paymentMethod || 'Tunai'}</span>
             </span>
             <span class="flex items-center gap-1 shrink-0">
+              ${isKasir ? '' : `
               <span class="text-on-surface-variant">Total:</span>
               <span class="font-currency-item text-xs font-bold text-primary font-tabular">${formatRupiah(supply.totalAmount)}</span>
+              `}
               <span class="pasok-breakdown-chevron material-symbols-outlined text-[14px] text-on-surface-variant">${isOpen ? 'expand_less' : 'expand_more'}</span>
             </span>
           </button>
@@ -381,7 +387,7 @@ export function initBarangMasukListPage(router, store, initialFilter = 'all', is
                   <div class="flex-1 min-w-0">
                     <div class="flex items-center justify-between gap-2">
                       <span class="font-semibold text-on-surface truncate text-[11px]">${it.qty}x ${it.name}</span>
-                      <span class="font-bold font-tabular text-primary ml-2 text-[11px] shrink-0">${formatRupiah(it.buyPrice * it.qty)}</span>
+                      ${isKasir ? '' : `<span class="font-bold font-tabular text-primary ml-2 text-[11px] shrink-0">${formatRupiah(it.buyPrice * it.qty)}</span>`}
                     </div>
 
                     <div class="flex items-center gap-1 mt-0.5 flex-wrap">

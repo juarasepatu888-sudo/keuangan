@@ -58,6 +58,8 @@ export function renderPengirimanPage(store, activeTab, isAdmin = true) {
 }
 
 export function initPengirimanPage(router, store, activeTab, isAdmin = true) {
+  const isKasir = store.isKasir ? store.isKasir() : false;
+  const canManageShipment = isAdmin || isKasir;
   activeTab = activeTab || 'kemas';
   bindHeaderEvents(router);
   let currentTab = activeTab;
@@ -102,7 +104,7 @@ export function initPengirimanPage(router, store, activeTab, isAdmin = true) {
             <p class="text-[10px] text-on-surface-variant truncate">${itemPreview}</p>
             ${trx.shippingResi ? `<p class="text-[10px] text-primary font-mono mt-0.5">${trx.shippingResi}</p>` : ''}
             ${trx.shippingNote ? `<p class="text-[9px] text-on-surface-variant italic mt-0.5">${trx.shippingNote}</p>` : ''}
-          ${isAdmin ? `
+          ${canManageShipment ? `
           <div class="border-t border-white/45 px-2.5 py-1.5 flex items-center gap-1.5">
             <button type="button" data-edit-shipment="${trx.id}" class="glass-chip-btn flex-1 py-1.5 rounded-lg text-on-secondary-container text-[10px] font-bold flex items-center justify-center gap-1"><span class="material-symbols-outlined text-[13px]">edit_note</span><span>Update</span></button>
             ${nextCfg ? `<button type="button" data-quick-next="${trx.id}" data-next-status="${cfg.nextStatus}" class="glass-primary glass-btn flex-1 py-1.5 rounded-lg text-primary-btn text-[10px] font-bold flex items-center justify-center gap-1"><span class="material-symbols-outlined text-[13px]">${nextCfg.icon}</span><span>${cfg.nextLabel}</span></button>` : ''}

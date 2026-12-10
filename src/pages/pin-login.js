@@ -81,6 +81,7 @@ export function initPinLoginPage(router, store) {
   const shop = store.getShop();
   const adminPin = shop.pin || '123456';
   const atasanPin = shop.pinAtasan || '888888'; // default pin atasan jika belum diset
+  const kasirPin = shop.pinKasir || '111111';   // default pin kasir jika belum diset
   const dots = document.querySelectorAll('#pin-indicator-group > div');
   const errorMsg = document.getElementById('pin-error-msg');
 
@@ -102,16 +103,19 @@ export function initPinLoginPage(router, store) {
     const shop = store.getShop();
     const adminPin = shop.pin || '123456';
     const atasanPin = shop.pinAtasan || '888888';
+    const kasirPin = shop.pinKasir || '111111';
 
     let detectedRole = null;
     // Verifikasi async — mendukung plain text (lama) dan SHA-256 hash (baru)
-    const [isAdmin, isAtasan] = await Promise.all([
+    const [isAdmin, isAtasan, isKasir] = await Promise.all([
       checkPinHash(pin, adminPin),
-      atasanPin ? checkPinHash(pin, atasanPin) : Promise.resolve(false)
+      atasanPin ? checkPinHash(pin, atasanPin) : Promise.resolve(false),
+      kasirPin ? checkPinHash(pin, kasirPin) : Promise.resolve(false)
     ]);
 
     if (isAdmin) detectedRole = 'admin';
     else if (isAtasan) detectedRole = 'atasan';
+    else if (isKasir) detectedRole = 'kasir';
 
     if (detectedRole) {
       store.setRole(detectedRole);
@@ -123,18 +127,21 @@ export function initPinLoginPage(router, store) {
       }
 
       if (errorMsg) errorMsg.textContent = '';
-      const greeting = detectedRole === 'admin' ? 'Selamat Datang, Admin!' : 'Selamat Datang, Atasan!';
+      const greeting = detectedRole === 'admin'
+        ? 'Selamat Datang, Admin!'
+        : (detectedRole === 'kasir' ? 'Selamat Datang, Kasir!' : 'Selamat Datang, Atasan!');
+      const landingRoute = detectedRole === 'kasir' ? 'transaksi' : 'dashboard';
       showToast(greeting, 'success');
       setTimeout(() => {
         const activeRouter = window.__APP_ROUTER__ || router;
-        window.location.hash = '#/dashboard';
-        activeRouter.currentRoute = 'dashboard';
+        window.location.hash = `#/${landingRoute}`;
+        activeRouter.currentRoute = landingRoute;
         activeRouter.params = {};
         try {
           activeRouter.render();
         } catch (e) {
           console.error('[PIN] render gagal:', e);
-          window.location.href = window.location.pathname + '#/dashboard';
+          window.location.href = window.location.pathname + `#/${landingRoute}`;
           window.location.reload();
         }
       }, 300);

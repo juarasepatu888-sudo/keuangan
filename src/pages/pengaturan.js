@@ -2,7 +2,7 @@ import { renderHeader, bindHeaderEvents } from '../components/header.js';
 import { showToast } from '../components/toast.js';
 import { formatRupiah, parseRupiah } from '../store/store.js';
 import { testSpreadsheetConnection, syncAllToGoogleSheets, extractSpreadsheetId, getCredentials } from '../services/googleSheets.js';
-import { hashPin, isPinHashed } from '../utils/pin-crypto.js';
+import { hashPin, verifyPin, isPinHashed } from '../utils/pin-crypto.js';
 import { getStorageUsage, formatBytes, checkStorageHealth, pruneOrphanPhotos } from '../utils/storage-monitor.js';
 
 export function renderPengaturanPage(store, isAdmin = true) {
@@ -194,6 +194,20 @@ export function renderPengaturanPage(store, isAdmin = true) {
                 class="px-3 py-1.5 rounded-lg glass-chip-btn text-primary font-label-md text-xs font-semibold"
               >
                 Ubah PIN Atasan
+              </button>
+            </div>
+
+            <div class="flex items-center justify-between py-2">
+              <div class="flex flex-col">
+                <span class="font-label-md text-xs font-semibold text-on-surface">PIN Kasir (Kasir & Kirim)</span>
+                <span class="text-[11px] text-on-surface-variant">PIN saat ini: <strong class="text-on-surface">${isPinHashed(shop.pinKasir) ? '••••••' : (shop.pinKasir || '111111')}</strong></span>
+              </div>
+              <button 
+                type="button" 
+                id="btn-change-pin-kasir"
+                class="px-3 py-1.5 rounded-lg glass-chip-btn text-primary font-label-md text-xs font-semibold"
+              >
+                Ubah PIN Kasir
               </button>
             </div>
             ` : ''}
@@ -665,7 +679,7 @@ export function initPengaturanPage(router, store, isAdmin = true) {
     });
   }
 
-  if (btnSetZero) {
+  if (btnSetZero && isAdmin) {
     btnSetZero.addEventListener('click', () => {
       if (inputLaci) inputLaci.value = '0';
       if (inputBank) inputBank.value = '0';
@@ -674,7 +688,7 @@ export function initPengaturanPage(router, store, isAdmin = true) {
     });
   }
 
-  if (btnSaveInitial) {
+  if (btnSaveInitial && isAdmin) {
     btnSaveInitial.addEventListener('click', () => {
       const laciVal = parseRupiah(inputLaci ? inputLaci.value : '0');
       const bankVal = parseRupiah(inputBank ? inputBank.value : '0');
@@ -690,7 +704,7 @@ export function initPengaturanPage(router, store, isAdmin = true) {
 
   // Save profile
   const btnSave = document.getElementById('btn-save-shop-profile');
-  if (btnSave) {
+  if (btnSave && isAdmin) {
     btnSave.addEventListener('click', () => {
       const name = document.getElementById('input-shop-name').value.trim();
       const owner = document.getElementById('input-shop-owner').value.trim();
@@ -701,36 +715,53 @@ export function initPengaturanPage(router, store, isAdmin = true) {
     });
   }
 
+  async function handleChangeRolePin(roleKey, roleLabel) {
+    const newPin = prompt(`Masukkan 6 digit PIN ${roleLabel} baru:`);
+    if (newPin === null) return;
+    const cleanPin = newPin.trim();
+    if (!/^\d{6}$/.test(cleanPin)) {
+      showToast('PIN harus berupa 6 angka.', 'error');
+      return;
+    }
+
+    const shopData = store.getShop ? store.getShop() : {};
+    const roleSpecs = [
+      { key: 'pin', label: 'Admin', fallback: '123456' },
+      { key: 'pinAtasan', label: 'Atasan', fallback: '888888' },
+      { key: 'pinKasir', label: 'Kasir', fallback: '111111' }
+    ];
+
+    for (const spec of roleSpecs) {
+      if (spec.key === roleKey) continue;
+      const storedPin = shopData[spec.key] || spec.fallback;
+      if (await verifyPin(cleanPin, storedPin)) {
+        showToast(`PIN tidak boleh sama dengan PIN ${spec.label}!`, 'error');
+        return;
+      }
+    }
+
+    const hashed = await hashPin(cleanPin);
+    store.updateShop({ [roleKey]: hashed });
+    showToast(`PIN ${roleLabel} berhasil diubah!`, 'success');
+    router.navigate('pengaturan');
+  }
+
   // Change PIN Admin
   const btnPin = document.getElementById('btn-change-pin');
   if (btnPin && isAdmin) {
-    btnPin.addEventListener('click', async () => {
-      const newPin = prompt('Masukkan 6 digit PIN Admin baru:');
-      if (newPin && newPin.trim().length === 6 && /^\d+$/.test(newPin.trim())) {
-        const hashed = await hashPin(newPin.trim());
-        store.updateShop({ pin: hashed });
-        showToast('PIN Admin berhasil diubah!', 'success');
-        router.navigate('pengaturan');
-      } else if (newPin !== null) {
-        showToast('PIN harus berupa 6 angka.', 'error');
-      }
-    });
+    btnPin.addEventListener('click', () => handleChangeRolePin('pin', 'Admin'));
   }
 
   // Change PIN Atasan
   const btnPinAtasan = document.getElementById('btn-change-pin-atasan');
   if (btnPinAtasan && isAdmin) {
-    btnPinAtasan.addEventListener('click', async () => {
-      const newPin = prompt('Masukkan 6 digit PIN Atasan baru:');
-      if (newPin && newPin.trim().length === 6 && /^\d+$/.test(newPin.trim())) {
-        const hashed = await hashPin(newPin.trim());
-        store.updateShop({ pinAtasan: hashed });
-        showToast('PIN Atasan berhasil diubah!', 'success');
-        router.navigate('pengaturan');
-      } else if (newPin !== null) {
-        showToast('PIN harus berupa 6 angka.', 'error');
-      }
-    });
+    btnPinAtasan.addEventListener('click', () => handleChangeRolePin('pinAtasan', 'Atasan'));
+  }
+
+  // Change PIN Kasir
+  const btnPinKasir = document.getElementById('btn-change-pin-kasir');
+  if (btnPinKasir && isAdmin) {
+    btnPinKasir.addEventListener('click', () => handleChangeRolePin('pinKasir', 'Kasir'));
   }
 
   // Lock App

@@ -3,8 +3,17 @@ import { renderHeader, bindHeaderEvents } from '../components/header.js';
 import { showToast } from '../components/toast.js';
 
 export function renderTransaksiListPage(store, filterType = 'all', isAdmin = true) {
+  const isKasir = store.isKasir ? store.isKasir() : false;
+  const canAddTransaction = isAdmin || isKasir;
   const summary = store.getBalanceSummary();
   const transactions = store.getTransactions();
+  const salesCount = transactions.filter((t) => {
+    if (t.type !== 'masuk') return false;
+    const isInvestor = ['Dana Investor', 'Bagi Hasil Investor', 'Bagi Hasil Pengelola', 'Pengembalian Modal Investor'].includes(t.category) ||
+      t.sourceType === 'investor' ||
+      t.sourceType === 'investor_payout';
+    return !isInvestor;
+  }).length;
   const paymentStats = store.getPaymentVerificationStats ? store.getPaymentVerificationStats() : null;
 
   return `
@@ -17,7 +26,7 @@ export function renderTransaksiListPage(store, filterType = 'all', isAdmin = tru
 
       <div class="flex flex-col w-full px-4 pt-3 pb-6 gap-3.5">
         <!-- KPI Summary Cards -->
-        <section class="grid grid-cols-2 gap-2.5">
+        <section class="grid ${isKasir ? 'grid-cols-1' : 'grid-cols-2'} gap-2.5">
           <!-- Masuk -->
           <div class="glass-emerald glass-sheen rounded-xl p-3 flex flex-col justify-between">
             <div class="flex items-center justify-between">
@@ -25,7 +34,7 @@ export function renderTransaksiListPage(store, filterType = 'all', isAdmin = tru
                 <span class="material-symbols-outlined text-[15px] text-emerald-700">arrow_downward</span>
                 Masuk
               </span>
-              <span id="kpi-trx-count-masuk" class="font-label-sm text-[10px] text-on-surface-variant glass-chip px-1.5 py-0.5 rounded-full">${summary.countMasuk} Trx</span>
+              <span id="kpi-trx-count-masuk" class="font-label-sm text-[10px] text-on-surface-variant glass-chip px-1.5 py-0.5 rounded-full">${isKasir ? salesCount : summary.countMasuk} Trx</span>
             </div>
             <div class="mt-2">
               <span id="kpi-trx-total-masuk" class="font-headline-sm text-base font-bold text-emerald-800 block font-tabular font-bold">+${formatRupiah(summary.totalMasuk, '')}</span>
@@ -33,6 +42,7 @@ export function renderTransaksiListPage(store, filterType = 'all', isAdmin = tru
             </div>
           </div>
 
+          ${isKasir ? '' : `
           <!-- Keluar -->
           <div class="glass-rose glass-sheen rounded-xl p-3 flex flex-col justify-between">
             <div class="flex items-center justify-between">
@@ -47,10 +57,11 @@ export function renderTransaksiListPage(store, filterType = 'all', isAdmin = tru
               <span class="font-body-sm text-[11px] text-on-surface-variant mt-0.5 block truncate">Operasional & Belanja</span>
             </div>
           </div>
+          `}
         </section>
 
-        <!-- Button Catat Transaksi Baru (Admin only) -->
-        ${isAdmin ? `<button 
+        <!-- Button Catat Transaksi Baru (Admin & Kasir) -->
+        ${canAddTransaction ? `<button 
           type="button" 
           id="btn-goto-tambah-trx"
           class="glass-primary glass-btn glass-sheen w-full h-12 text-primary-btn rounded-xl flex items-center justify-center gap-2 font-label-md text-sm active:scale-[0.99]"
@@ -83,7 +94,7 @@ export function renderTransaksiListPage(store, filterType = 'all', isAdmin = tru
             class="tab-btn flex-none py-1.5 px-2.5 rounded-lg ${filterType === 'all' ? 'glass-seg-active text-on-surface font-bold' : 'text-on-surface-variant'} font-label-md text-xs transition-all text-center flex items-center justify-center gap-1.5 whitespace-nowrap"
           >
             <span>Semua</span>
-            <span class="px-1.5 py-0.2 rounded-full glass-chip text-on-surface text-[10px] font-bold">${transactions.length}</span>
+            <span class="px-1.5 py-0.2 rounded-full glass-chip text-on-surface text-[10px] font-bold">${isKasir ? salesCount : transactions.length}</span>
           </button>
           <button 
             type="button" 
@@ -91,8 +102,9 @@ export function renderTransaksiListPage(store, filterType = 'all', isAdmin = tru
             class="tab-btn flex-none py-1.5 px-2.5 rounded-lg ${filterType === 'masuk' ? 'glass-seg-active text-emerald-800 font-bold' : 'text-on-surface-variant'} font-label-md text-xs transition-all text-center flex items-center justify-center gap-1.5 whitespace-nowrap"
           >
             <span>Kas Masuk</span>
-            <span class="px-1.5 py-0.2 rounded-full glass-chip text-emerald-800 text-[10px] font-bold">${summary.countMasuk}</span>
+            <span class="px-1.5 py-0.2 rounded-full glass-chip text-emerald-800 text-[10px] font-bold">${isKasir ? salesCount : summary.countMasuk}</span>
           </button>
+          ${isKasir ? '' : `
           <button 
             type="button" 
             data-tab="keluar" 
@@ -112,6 +124,7 @@ export function renderTransaksiListPage(store, filterType = 'all', isAdmin = tru
             <span class="px-1.5 py-0.2 rounded-full bg-amber-500/30 text-amber-900 text-[10px] font-bold animate-pulse">${paymentStats.pending.count}</span>
           </button>
           ` : ''}
+          `}
         </div>
 
         <!-- Bulk Verification Bar (hanya muncul di tab pending) -->
@@ -161,6 +174,7 @@ export function renderTransaksiListPage(store, filterType = 'all', isAdmin = tru
 
 export function initTransaksiListPage(router, store, initialFilter = 'all', isAdmin = true) {
   bindHeaderEvents(router);
+  const isKasir = store.isKasir ? store.isKasir() : false;
 
   // Add-Item bottom sheet state
   let addItemTargetTrxId = null;
@@ -272,6 +286,10 @@ export function initTransaksiListPage(router, store, initialFilter = 'all', isAd
     `;
     phoneFrame.appendChild(modal);
   }
+  const fullEditFromModalBtn = modal.querySelector('#btn-open-full-edit-from-modal');
+  if (fullEditFromModalBtn) {
+    fullEditFromModalBtn.classList.toggle('hidden', isKasir);
+  }
 
   // Lightbox preview foto bukti transaksi / foto sepatu
   let photoLightbox = document.getElementById('trx-photo-lightbox');
@@ -311,7 +329,7 @@ export function initTransaksiListPage(router, store, initialFilter = 'all', isAd
                       trx.sourceType === 'investor_payout';
     const needsVerification = isMasuk && !isInvestor;
     const verificationStatus = trx.paymentVerification ? trx.paymentVerification.status : null;
-    const showCheckbox = currentFilter === 'pending' && needsVerification && verificationStatus === 'pending';
+    const showCheckbox = isAdmin && currentFilter === 'pending' && needsVerification && verificationStatus === 'pending';
     
     return `
       <div class="glass-card glass-sheen rounded-xl p-2.5 flex flex-col gap-2 hover:border-white/80 transition-all ${verificationStatus === 'problematic' ? 'border-l-4 border-rose-500' : (verificationStatus === 'verified' ? 'border-l-4 border-emerald-500' : '')}">
@@ -481,7 +499,18 @@ export function initTransaksiListPage(router, store, initialFilter = 'all', isAd
               </button>
             </div>
           </div>
-        ` : `
+        ` : isKasir ? (isMasuk ? `
+          <div class="flex items-center gap-1 pt-1.5 border-t border-white/30">
+            <button
+              type="button"
+              data-add-item-trx="${trx.id}"
+              class="glass-emerald glass-btn flex-1 inline-flex items-center justify-center gap-0.5 px-2 py-1 rounded-md text-emerald-700 text-[10px] font-semibold"
+            >
+              <span class="material-symbols-outlined text-[12px]">add_shopping_cart</span>
+              <span>+ Barang</span>
+            </button>
+          </div>
+        ` : '') : `
           <div class="flex items-center justify-center gap-1 pt-1.5 border-t border-white/30">
             <span class="inline-flex items-center gap-0.5 px-2 py-1 rounded-md text-on-surface-variant text-[9px]">
               <span class="material-symbols-outlined text-[10px]">lock</span>
@@ -631,7 +660,15 @@ export function initTransaksiListPage(router, store, initialFilter = 'all', isAd
                 >
                   <span class="material-symbols-outlined text-[11px]">delete</span>
                   <span>Hapus</span>
-                </button>` : `<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-on-surface-variant text-[9px]">
+                </button>` : isKasir ? (trx.type === 'masuk' ? `
+                <button
+                  type="button"
+                  data-add-item-trx="${trx.id}"
+                  class="glass-emerald glass-btn inline-flex items-center gap-0.5 px-1.5 py-0.3 rounded text-emerald-700 text-[9px] font-semibold"
+                >
+                  <span class="material-symbols-outlined text-[11px]">add_shopping_cart</span>
+                  <span>+ Barang</span>
+                </button>` : '') : `<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-on-surface-variant text-[9px]">
                   <span class="material-symbols-outlined text-[10px]">lock</span>
                   <span>Read-only</span>
                 </span>`}
@@ -675,7 +712,15 @@ export function initTransaksiListPage(router, store, initialFilter = 'all', isAd
 
     let list = store.getTransactions();
 
-    if (currentFilter === 'pending') {
+    if (isKasir) {
+      list = list.filter((t) => {
+        if (t.type !== 'masuk') return false;
+        const isInvestor = ['Dana Investor', 'Bagi Hasil Investor', 'Bagi Hasil Pengelola', 'Pengembalian Modal Investor'].includes(t.category) ||
+          t.sourceType === 'investor' ||
+          t.sourceType === 'investor_payout';
+        return !isInvestor;
+      });
+    } else if (currentFilter === 'pending') {
       // Filter hanya kas masuk yang perlu dicek (status pending)
       list = list.filter((t) => {
         if (t.type !== 'masuk') return false;
@@ -694,7 +739,7 @@ export function initTransaksiListPage(router, store, initialFilter = 'all', isAd
 
     // Show/hide bulk verification bar
     if (bulkBar) {
-      bulkBar.classList.toggle('hidden', currentFilter !== 'pending');
+      bulkBar.classList.toggle('hidden', !isAdmin || currentFilter !== 'pending');
     }
 
     if (searchQuery) {

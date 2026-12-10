@@ -80,6 +80,10 @@ export async function migratePinsToHash(shop, updateShop) {
     updates.pinAtasan = await hashPin(shop.pinAtasan);
     needsMigration = true;
   }
+  if (shop.pinKasir && !isPinHashed(shop.pinKasir)) {
+    updates.pinKasir = await hashPin(shop.pinKasir);
+    needsMigration = true;
+  }
 
   if (needsMigration) {
     updateShop(updates);

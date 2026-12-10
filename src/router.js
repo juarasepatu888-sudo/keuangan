@@ -102,7 +102,7 @@ export class Router {
     const targetRoute = navRoutes[this.currentRoute];
     if (targetRoute) {
       navContainer.style.display = 'block';
-      navContainer.innerHTML = renderBottomNav(targetRoute, this.store.isAdmin());
+      navContainer.innerHTML = renderBottomNav(targetRoute, this.store.getRole() || 'admin');
       bindBottomNavEvents(this);
     } else {
       navContainer.style.display = 'none';
@@ -119,10 +119,20 @@ export class Router {
     // Scroll container to top
     this.container.scrollTop = 0;
 
+    const role = this.store.getRole();
+    const isAdmin = role === 'admin';
+    const isKasir = role === 'kasir';
+
+    // Guard akses khusus Kasir: hanya boleh Transaksi (+Tambah Penjualan), Stock/Sisa Stok, dan Kirim
+    const kasirAllowedRoutes = ['login', 'transaksi', 'tambah-transaksi', 'pasok', 'stock', 'barang-masuk', 'laporan-stock', 'pengiriman'];
+    if (isKasir && !kasirAllowedRoutes.includes(this.currentRoute)) {
+      showToast('Akses Terbatas: Akun Kasir hanya dapat mengakses Transaksi, Stock, dan Kirim.', 'error');
+      this.navigate('transaksi');
+      return;
+    }
+
     // Update global frozen bottom navigation
     this.updateBottomNav();
-
-    const isAdmin = this.store.isAdmin();
 
     switch (this.currentRoute) {
       case 'login':
@@ -141,14 +151,22 @@ export class Router {
         break;
 
       case 'tambah-transaksi':
-        // Atasan tidak bisa input transaksi baru
-        if (!isAdmin) {
-          showToast('Akses Terbatas: Hanya Admin yang bisa menambah transaksi.', 'error');
+        // Atasan tidak bisa input/edit transaksi; Kasir hanya bisa tambah penjualan baru (bukan edit & bukan keluar)
+        if (!isAdmin && !isKasir) {
+          showToast('Akses Terbatas: Atasan hanya dapat melihat data (mode baca saja).', 'error');
           this.navigate('transaksi');
           return;
         }
-        this.container.innerHTML = renderTambahTransaksiPage(this.store, this.params);
-        initTambahTransaksiPage(this, this.store, this.params);
+        if (isKasir && this.params && this.params.editId) {
+          showToast('Akses Terbatas: Kasir tidak dapat mengedit transaksi yang sudah tercatat.', 'error');
+          this.navigate('transaksi');
+          return;
+        }
+        {
+          const safeParams = isKasir ? { ...this.params, type: 'masuk' } : this.params;
+          this.container.innerHTML = renderTambahTransaksiPage(this.store, safeParams);
+          initTambahTransaksiPage(this, this.store, safeParams);
+        }
         break;
 
       case 'pasok':
