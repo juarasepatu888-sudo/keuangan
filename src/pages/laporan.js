@@ -678,7 +678,7 @@ export function initLaporanPage(router, store, initialPeriod = 'bulan') {
     if (!cardsGrid || !store.getLiveSessionReport) return;
 
     const report = store.getLiveSessionReport(selectedLiveReportDate);
-    const sessionNames = ['Sesi 1', 'Sesi 2', 'Sesi 3'];
+    const sessionNames = report.sessionNames || Object.keys(report.sessions || {});
 
     cardsGrid.innerHTML = sessionNames.map((sesi) => {
       const data = report.sessions[sesi] || { countTrx: 0, totalOmzet: 0, totalPasang: 0 };
@@ -704,9 +704,7 @@ export function initLaporanPage(router, store, initialPeriod = 'bulan') {
       let trxs = [];
       if (selectedLiveReportSession === 'all') {
         trxs = [
-          ...report.sessions['Sesi 1'].transactions,
-          ...report.sessions['Sesi 2'].transactions,
-          ...report.sessions['Sesi 3'].transactions,
+          ...sessionNames.flatMap((s) => (report.sessions[s] && report.sessions[s].transactions) || []),
           ...report.untagged.transactions
         ].sort((a, b) => (b.id > a.id ? 1 : -1));
       } else {

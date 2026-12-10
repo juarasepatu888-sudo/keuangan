@@ -279,25 +279,28 @@ export function renderTambahTransaksiPage(store, params = {}) {
         <div id="masuk-wrapper" class="${initialType === 'masuk' ? 'flex' : 'hidden'} flex-col gap-3">
 
           <!-- SESI LIVE -->
-          <div class="glass-card glass-sheen rounded-xl p-3 flex flex-col gap-2">
-            <div class="flex items-center justify-between">
-              <span class="font-label-md text-[11px] text-on-surface font-bold flex items-center gap-1.5">
-                <span class="material-symbols-outlined text-primary text-[16px]">live_tv</span>
-                <span>Sesi Live</span>
+          <div class="glass-card glass-sheen rounded-xl p-3 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-primary text-[18px]">live_tv</span>
+              <div class="flex flex-col">
+                <span class="font-label-md text-[11px] text-on-surface font-bold">Sesi Live</span>
+                <span class="font-label-sm text-[9px] text-on-surface-variant">${isKasir ? 'Otomatis masuk ke sesi aktif' : 'Pilih sesi (Admin)'}</span>
+              </div>
+            </div>
+            ${isKasir ? `
+              <span class="px-3 py-1.5 rounded-lg glass-seg-active text-primary font-bold text-xs flex items-center gap-1">
+                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                <span>${defaultLiveSession}</span>
               </span>
-              <span class="font-label-sm text-[9px] text-on-surface-variant">Pilih sesi live saat ini</span>
-            </div>
-            <div class="grid grid-cols-3 gap-1.5">
-              ${['Sesi 1', 'Sesi 2', 'Sesi 3'].map((sesi) => `
-                <button
-                  type="button"
-                  data-live-session="${sesi}"
-                  class="live-session-pill py-2 px-2 rounded-lg font-label-md text-xs transition-all flex items-center justify-center gap-1 ${defaultLiveSession === sesi ? 'glass-seg-active text-primary font-bold' : 'glass-panel text-on-surface-variant font-medium'}"
-                >
-                  <span>${sesi}</span>
-                </button>
-              `).join('')}
-            </div>
+            ` : `
+              <select id="select-trx-live-session" class="px-3 py-1.5 rounded-lg glass-input text-xs font-bold text-primary focus:outline-none">
+                ${(() => {
+                  const list = store.getCycleSessionNames ? [...store.getCycleSessionNames()] : ['Sesi 1'];
+                  if (defaultLiveSession && !list.includes(defaultLiveSession)) list.push(defaultLiveSession);
+                  return list.map((s) => `<option value="${s}" ${defaultLiveSession === s ? 'selected' : ''}>${s}</option>`).join('');
+                })()}
+              </select>
+            `}
           </div>
 
  <div class="glass-card glass-sheen rounded-xl p-3 flex flex-col gap-1">
@@ -471,22 +474,17 @@ export function initTambahTransaksiPage(router, store, params = {}) {
   const isEditMode = Boolean(editId);
   const existingTrx = isEditMode ? store.getTransactionById(editId) : null;
   let currentType = isKasir ? 'masuk' : (existingTrx ? existingTrx.type : (params.type === 'keluar' ? 'keluar' : 'masuk'));
-  let selectedLiveSession = (existingTrx && existingTrx.liveSession) || (store.getActiveLiveSession ? store.getActiveLiveSession() : 'Sesi 1');
+  let selectedLiveSession = isKasir
+    ? (store.getActiveLiveSession ? store.getActiveLiveSession() : 'Sesi 1')
+    : ((existingTrx && existingTrx.liveSession) || (store.getActiveLiveSession ? store.getActiveLiveSession() : 'Sesi 1'));
   let selectedKategoriKeluar = (existingTrx && existingTrx.category) || KATEGORI_KELUAR[0].label;
 
-  const liveSessionPills = document.querySelectorAll('.live-session-pill');
-  liveSessionPills.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      selectedLiveSession = btn.getAttribute('data-live-session') || 'Sesi 1';
-      if (!isEditMode && store.setActiveLiveSession) {
-        store.setActiveLiveSession(selectedLiveSession);
-      }
-      liveSessionPills.forEach((b) => {
-        const active = b.getAttribute('data-live-session') === selectedLiveSession;
-        b.className = `live-session-pill py-2 px-2 rounded-lg font-label-md text-xs transition-all flex items-center justify-center gap-1 ${active ? 'glass-seg-active text-primary font-bold' : 'glass-panel text-on-surface-variant font-medium'}`;
-      });
+  const selectTrxLiveSession = document.getElementById('select-trx-live-session');
+  if (selectTrxLiveSession) {
+    selectTrxLiveSession.addEventListener('change', (e) => {
+      selectedLiveSession = e.target.value || 'Sesi 1';
     });
-  });
+  }
   let receiptPhotoDataUrl = existingTrx
     ? (existingTrx.receiptPhoto || (existingTrx.type === 'keluar' ? existingTrx.photo : null) || null)
     : null;
@@ -1073,6 +1071,7 @@ export function initTambahTransaksiPage(router, store, params = {}) {
           ongkir: ongkirVal,
           note: noteVal,
           liveSession: selectedLiveSession,
+          liveCycleId: (existingTrx && existingTrx.liveCycleId) || (store.getLiveCycleId ? store.getLiveCycleId() : 1),
           barcode: null,
           productName: primaryProduct ? primaryProduct.name : null,
           kondisi: 'Bagus',

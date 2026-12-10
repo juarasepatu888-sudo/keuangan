@@ -16,17 +16,16 @@ export function renderTransaksiListPage(store, filterType = 'all', isAdmin = tru
   }).length;
   const paymentStats = store.getPaymentVerificationStats ? store.getPaymentVerificationStats() : null;
   const activeLiveSession = store.getActiveLiveSession ? store.getActiveLiveSession() : 'Sesi 1';
+  const cycleSessions = store.getCycleSessionNames ? store.getCycleSessionNames() : [activeLiveSession];
+  const currentCycleId = store.getLiveCycleId ? store.getLiveCycleId() : 1;
   const initialSession = isKasir ? activeLiveSession : 'all';
-  const now = new Date();
-  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  const todaySessionReport = store.getLiveSessionReport ? store.getLiveSessionReport(todayStr) : null;
-  const initialSessionStats = (initialSession !== 'all' && todaySessionReport && todaySessionReport.sessions[initialSession])
-    ? todaySessionReport.sessions[initialSession]
+  const initialSessionStats = (initialSession !== 'all' && store.getCycleSessionReport)
+    ? store.getCycleSessionReport(initialSession, currentCycleId)
     : null;
   const initialMasukTotal = initialSessionStats ? initialSessionStats.totalOmzet : summary.totalMasuk;
   const initialMasukCount = initialSessionStats ? initialSessionStats.countTrx : (isKasir ? salesCount : summary.countMasuk);
   const initialMasukSubtitle = initialSessionStats
-    ? `${initialSession} • Hari Ini (${initialSessionStats.totalPasang} Psg)`
+    ? `${initialSession} • Aktif (${initialSessionStats.totalPasang} Psg)`
     : 'Penjualan & Piutang';
 
   return `
@@ -38,33 +37,69 @@ export function renderTransaksiListPage(store, filterType = 'all', isAdmin = tru
       })}
 
       <div class="flex flex-col w-full px-4 pt-3 pb-6 gap-3.5">
-        <!-- Sesi Live Switcher -->
-        <section class="glass-card glass-sheen rounded-xl p-2 flex flex-col gap-1.5">
-          <div class="flex items-center justify-between gap-2 px-1">
-            <span class="font-label-sm text-[11px] font-bold text-on-surface flex items-center gap-1">
-              <span class="material-symbols-outlined text-[15px] text-primary">live_tv</span>
-              <span>Sesi Kerja:</span>
-              <select id="select-active-live-session" class="px-2 py-0.5 rounded-lg glass-input text-[11px] font-bold text-primary focus:outline-none">
-                ${['Sesi 1', 'Sesi 2', 'Sesi 3'].map((sesi) => `
-                  <option value="${sesi}" ${activeLiveSession === sesi ? 'selected' : ''}>${sesi}</option>
-                `).join('')}
-              </select>
-            </span>
-            <span id="active-session-hint" class="text-[10px] text-on-surface-variant truncate">
-              ${initialSession === 'all' ? `Aktif input: ${activeLiveSession}` : `Lihat ${initialSession}`}
-            </span>
+        <!-- Sesi Live Switcher & Tutup Sesi -->
+        <section class="glass-card glass-sheen rounded-xl p-2.5 flex flex-col gap-2">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="material-symbols-outlined text-[16px] text-primary shrink-0">live_tv</span>
+              <span class="font-label-sm text-[11px] font-bold text-on-surface">Sesi Aktif:</span>
+              <span class="px-2 py-0.5 rounded-full glass-seg-active text-primary font-bold text-[11px] flex items-center gap-1">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                <span>${activeLiveSession}</span>
+              </span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              ${(isAdmin || isKasir) ? `
+                <button
+                  type="button"
+                  id="btn-close-live-session"
+                  class="px-2.5 py-1 rounded-lg glass-amber text-amber-900 font-bold text-[10px] flex items-center gap-1 active:scale-95 transition-all"
+                  title="Tutup ${activeLiveSession} dan lanjut ke sesi berikutnya"
+                >
+                  <span class="material-symbols-outlined text-[13px]">lock_clock</span>
+                  <span>Tutup ${activeLiveSession}</span>
+                </button>
+              ` : ''}
+              ${isAdmin ? `
+                <button
+                  type="button"
+                  id="btn-reset-live-sessions"
+                  class="px-2 py-1 rounded-lg glass-rose text-rose-800 font-bold text-[10px] flex items-center gap-1 active:scale-95 transition-all"
+                  title="Reset penomoran sesi kembali ke Sesi 1"
+                >
+                  <span class="material-symbols-outlined text-[13px]">restart_alt</span>
+                  <span>Reset Sesi</span>
+                </button>
+              ` : ''}
+            </div>
           </div>
-          <div class="grid grid-cols-4 gap-1">
-            ${['all', 'Sesi 1', 'Sesi 2', 'Sesi 3'].map((sesi) => `
-              <button
-                type="button"
-                data-session-tab="${sesi}"
-                class="session-tab-btn py-1.5 px-1.5 rounded-lg font-label-md text-[11px] transition-all text-center ${initialSession === sesi ? 'glass-seg-active text-primary font-bold' : 'text-on-surface-variant'}"
-              >
-                ${sesi === 'all' ? 'Semua' : sesi}
-              </button>
-            `).join('')}
+
+          <div class="flex items-center gap-1 overflow-x-auto pb-0.5">
+            <button
+              type="button"
+              data-session-tab="all"
+              class="session-tab-btn shrink-0 py-1.5 px-2.5 rounded-lg font-label-md text-[11px] transition-all text-center ${initialSession === 'all' ? 'glass-seg-active text-primary font-bold' : 'text-on-surface-variant'}"
+            >
+              Semua
+            </button>
+            ${cycleSessions.map((sesi) => {
+              const isClosed = store.isLiveSessionClosed ? store.isLiveSessionClosed(sesi) : false;
+              const isActive = sesi === activeLiveSession;
+              return `
+                <button
+                  type="button"
+                  data-session-tab="${sesi}"
+                  class="session-tab-btn shrink-0 py-1.5 px-2.5 rounded-lg font-label-md text-[11px] transition-all text-center flex items-center gap-1 ${initialSession === sesi ? 'glass-seg-active text-primary font-bold' : 'text-on-surface-variant'}"
+                >
+                  <span>${sesi}</span>
+                  ${isClosed ? `<span class="material-symbols-outlined text-[11px] text-amber-600">lock</span>` : (isActive ? `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>` : '')}
+                </button>
+              `;
+            }).join('')}
           </div>
+          <span id="active-session-hint" class="text-[10px] text-on-surface-variant px-0.5">
+            ${initialSession === 'all' ? `Menampilkan semua transaksi • Input masuk ke ${activeLiveSession}` : (initialSession === activeLiveSession ? `Sedang mencatat di ${activeLiveSession}` : `Mode lihat ${initialSession} (Terkunci)`)}
+          </span>
         </section>
 
         <!-- KPI Summary Cards -->
@@ -550,9 +585,9 @@ export function initTransaksiListPage(router, store, initialFilter = 'all', isAd
           </div>
         ` : isKasir ? (isMasuk ? (() => {
           const activeSesi = store.getActiveLiveSession ? store.getActiveLiveSession() : 'Sesi 1';
-          const n = new Date();
-          const today = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
-          const isSameActiveSession = trx.liveSession === activeSesi && trx.date === today;
+          const cycleId = store.getLiveCycleId ? store.getLiveCycleId() : 1;
+          const isClosed = store.isLiveSessionClosed ? store.isLiveSessionClosed(trx.liveSession) : false;
+          const isSameActiveSession = trx.liveSession === activeSesi && !isClosed && (trx.liveCycleId || 1) === cycleId;
           return isSameActiveSession ? `
           <div class="flex items-center gap-1 pt-1.5 border-t border-white/30">
             <button
@@ -568,7 +603,7 @@ export function initTransaksiListPage(router, store, initialFilter = 'all', isAd
           <div class="flex items-center justify-center gap-1 pt-1.5 border-t border-white/30">
             <span class="inline-flex items-center gap-0.5 px-2 py-1 rounded-md text-on-surface-variant text-[9px]">
               <span class="material-symbols-outlined text-[10px]">lock</span>
-              <span>Hanya Lihat (${trx.liveSession || 'Sesi Lain'})</span>
+              <span>Terkunci (${trx.liveSession || 'Sesi Lain'})</span>
             </span>
           </div>
           `;
@@ -724,9 +759,9 @@ export function initTransaksiListPage(router, store, initialFilter = 'all', isAd
                   <span>Hapus</span>
                 </button>` : isKasir ? (trx.type === 'masuk' ? (() => {
                   const activeSesi = store.getActiveLiveSession ? store.getActiveLiveSession() : 'Sesi 1';
-                  const n = new Date();
-                  const today = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
-                  const isSameActiveSession = trx.liveSession === activeSesi && trx.date === today;
+                  const cycleId = store.getLiveCycleId ? store.getLiveCycleId() : 1;
+                  const isClosed = store.isLiveSessionClosed ? store.isLiveSessionClosed(trx.liveSession) : false;
+                  const isSameActiveSession = trx.liveSession === activeSesi && !isClosed && (trx.liveCycleId || 1) === cycleId;
                   return isSameActiveSession ? `
                 <button
                   type="button"
@@ -737,7 +772,7 @@ export function initTransaksiListPage(router, store, initialFilter = 'all', isAd
                   <span>+ Barang</span>
                 </button>` : `<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-on-surface-variant text-[9px]">
                   <span class="material-symbols-outlined text-[10px]">lock</span>
-                  <span>Hanya Lihat</span>
+                  <span>Terkunci</span>
                 </span>`;
                 })() : '') : `<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-on-surface-variant text-[9px]">
                   <span class="material-symbols-outlined text-[10px]">lock</span>
@@ -765,30 +800,49 @@ export function initTransaksiListPage(router, store, initialFilter = 'all', isAd
   }
 
   const sessionTabButtons = document.querySelectorAll('.session-tab-btn');
-  const selectActiveLiveSession = document.getElementById('select-active-live-session');
+  const btnCloseSession = document.getElementById('btn-close-live-session');
+  const btnResetSessions = document.getElementById('btn-reset-live-sessions');
 
   function updateSessionTabUI() {
     sessionTabButtons.forEach((b) => {
       const active = (b.getAttribute('data-session-tab') || 'all') === currentSession;
-      b.className = `session-tab-btn py-1.5 px-1.5 rounded-lg font-label-md text-[11px] transition-all text-center ${active ? 'glass-seg-active text-primary font-bold' : 'text-on-surface-variant'}`;
+      b.className = `session-tab-btn shrink-0 py-1.5 px-2.5 rounded-lg font-label-md text-[11px] transition-all text-center flex items-center gap-1 ${active ? 'glass-seg-active text-primary font-bold' : 'text-on-surface-variant'}`;
     });
     const hintEl = document.getElementById('active-session-hint');
     if (hintEl) {
       const activeSesi = store.getActiveLiveSession ? store.getActiveLiveSession() : 'Sesi 1';
-      hintEl.textContent = currentSession === 'all' ? `Aktif input: ${activeSesi}` : (currentSession === activeSesi ? `Aktif: ${activeSesi}` : `Lihat ${currentSession} (Read-only)`);
+      hintEl.textContent = currentSession === 'all'
+        ? `Menampilkan semua transaksi • Input masuk ke ${activeSesi}`
+        : (currentSession === activeSesi ? `Sedang mencatat di ${activeSesi}` : `Mode lihat ${currentSession} (Terkunci)`);
     }
   }
 
-  if (selectActiveLiveSession) {
-    selectActiveLiveSession.addEventListener('change', (e) => {
-      const nextSesi = e.target.value;
-      if (store.setActiveLiveSession) {
-        store.setActiveLiveSession(nextSesi);
+  if (btnCloseSession && (isAdmin || isKasir)) {
+    btnCloseSession.addEventListener('click', () => {
+      const activeSesi = store.getActiveLiveSession ? store.getActiveLiveSession() : 'Sesi 1';
+      const num = parseInt(activeSesi.replace(/\D/g, ''), 10) || 1;
+      const nextSesi = `Sesi ${num + 1}`;
+      if (!confirm(`Tutup ${activeSesi} sekarang?\n\nSetelah ditutup:\n• ${activeSesi} terkunci (Kasir hanya bisa melihat)\n• Pencatatan otomatis lanjut ke ${nextSesi} dari Rp 0`)) {
+        return;
       }
-      currentSession = nextSesi;
-      updateSessionTabUI();
-      renderItems();
-      showToast(`Sesi kerja aktif pindah ke ${nextSesi}`, 'info', 2000);
+      if (store.closeCurrentLiveSession) {
+        const res = store.closeCurrentLiveSession();
+        showToast(`${res.closedSession} ditutup! Sekarang aktif ${res.nextSession}.`, 'success');
+        router.navigate('transaksi');
+      }
+    });
+  }
+
+  if (btnResetSessions && isAdmin) {
+    btnResetSessions.addEventListener('click', () => {
+      if (!confirm('Reset penomoran sesi kembali ke Sesi 1?\n\nTransaksi lama tetap tersimpan aman di riwayat & laporan.')) {
+        return;
+      }
+      if (store.resetLiveSessions) {
+        store.resetLiveSessions();
+        showToast('Sesi berhasil di-reset ke Sesi 1!', 'success');
+        router.navigate('transaksi');
+      }
     });
   }
 
@@ -818,19 +872,18 @@ export function initTransaksiListPage(router, store, initialFilter = 'all', isAd
     if (!container) return;
 
     let list = store.getTransactions();
-    const now = new Date();
-    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const currentCycleId = store.getLiveCycleId ? store.getLiveCycleId() : 1;
 
     // Update KPI Masuk sesuai Sesi Live yang dipilih
     const elMasukTotal = document.getElementById('kpi-trx-total-masuk');
     const elMasukCount = document.getElementById('kpi-trx-count-masuk');
     const elMasukLabel = document.getElementById('kpi-trx-masuk-label');
-    if (currentSession !== 'all' && store.getLiveSessionReport) {
-      const sesiReport = store.getLiveSessionReport(todayStr);
-      const bucket = sesiReport.sessions[currentSession] || { countTrx: 0, totalOmzet: 0, totalPasang: 0 };
+    if (currentSession !== 'all' && store.getCycleSessionReport) {
+      const bucket = store.getCycleSessionReport(currentSession, currentCycleId);
+      const isClosed = store.isLiveSessionClosed ? store.isLiveSessionClosed(currentSession) : false;
       if (elMasukTotal) elMasukTotal.textContent = `+${formatRupiah(bucket.totalOmzet, '')}`;
       if (elMasukCount) elMasukCount.textContent = `${bucket.countTrx} Trx`;
-      if (elMasukLabel) elMasukLabel.textContent = `${currentSession} • Hari Ini (${bucket.totalPasang} Psg)`;
+      if (elMasukLabel) elMasukLabel.textContent = `${currentSession} • ${isClosed ? 'Ditutup' : 'Aktif'} (${bucket.totalPasang} Psg)`;
     } else {
       const summary = store.getBalanceSummary();
       const salesCountAll = list.filter((t) => {
@@ -848,7 +901,7 @@ export function initTransaksiListPage(router, store, initialFilter = 'all', isAd
     if (currentSession !== 'all') {
       list = list.filter((t) => {
         if (t.type !== 'masuk') return false;
-        if (t.date !== todayStr) return false;
+        if ((t.liveCycleId || 1) !== currentCycleId) return false;
         if (t.liveSession !== currentSession) return false;
         const isInvestor = ['Dana Investor', 'Bagi Hasil Investor', 'Bagi Hasil Pengelola', 'Pengembalian Modal Investor'].includes(t.category) ||
           t.sourceType === 'investor' ||
@@ -999,10 +1052,10 @@ export function initTransaksiListPage(router, store, initialFilter = 'all', isAd
         const trx = store.getTransactionById(addItemTargetTrxId);
         if (!isAdmin && isKasir && trx) {
           const activeSesi = store.getActiveLiveSession ? store.getActiveLiveSession() : 'Sesi 1';
-          const n = new Date();
-          const today = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
-          if (trx.liveSession !== activeSesi || trx.date !== today) {
-            showToast('Transaksi sesi lain hanya bisa dilihat. Hanya Admin yang dapat mengedit.', 'error');
+          const cycleId = store.getLiveCycleId ? store.getLiveCycleId() : 1;
+          const isClosed = store.isLiveSessionClosed ? store.isLiveSessionClosed(trx.liveSession) : false;
+          if (trx.liveSession !== activeSesi || isClosed || (trx.liveCycleId || 1) !== cycleId) {
+            showToast('Transaksi sesi yang sudah ditutup hanya bisa dilihat. Hanya Admin yang dapat mengedit.', 'error');
             return;
           }
         }

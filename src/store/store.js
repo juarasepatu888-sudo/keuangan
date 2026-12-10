@@ -841,6 +841,7 @@ class Store {
       shippingResi: trx.shippingResi || null,
       shippingNote: trx.shippingNote || null,
       liveSession: trx.liveSession !== undefined ? trx.liveSession : (trx.type === 'masuk' && !isNonSales ? this.getActiveLiveSession() : null),
+      liveCycleId: trx.liveCycleId !== undefined ? trx.liveCycleId : (trx.type === 'masuk' && !isNonSales ? this.getLiveCycleId() : null),
       // Payment verification - SEMUA transaksi masuk perlu verifikasi
       paymentVerification: trx.paymentVerification || (trx.type === 'masuk' && !isInvestor ? {
         status: 'pending',      // pending | verified | problematic
@@ -897,22 +898,95 @@ class Store {
     }, 500);
   }
 
+  getLiveSessionState() {
+    if (!this.state.liveSessionState || typeof this.state.liveSessionState !== 'object') {
+      this.state.liveSessionState = {
+        cycleId: 1,
+        activeSessionNum: 1,
+        closedSessions: [],
+        lastClosedAt: null,
+        lastResetAt: null
+      };
+    }
+    const st = this.state.liveSessionState;
+    if (!Number.isFinite(st.cycleId) || st.cycleId < 1) st.cycleId = 1;
+    if (!Number.isFinite(st.activeSessionNum) || st.activeSessionNum < 1) st.activeSessionNum = 1;
+    if (!Array.isArray(st.closedSessions)) st.closedSessions = [];
+    return st;
+  }
+
+  getLiveCycleId() {
+    return this.getLiveSessionState().cycleId;
+  }
+
   getActiveLiveSession() {
-    try {
-      const saved = localStorage.getItem('kas_juara_active_live_session');
-      if (saved === 'Sesi 1' || saved === 'Sesi 2' || saved === 'Sesi 3') {
-        return saved;
-      }
-    } catch (e) { /* ignore */ }
+    return `Sesi ${this.getLiveSessionState().activeSessionNum}`;
+  }
+
+  isLiveSessionClosed(sessionName) {
+    return this.getLiveSessionState().closedSessions.includes(sessionName);
+  }
+
+  getCycleSessionNames() {
+    const st = this.getLiveSessionState();
+    const names = [];
+    for (let i = 1; i <= st.activeSessionNum; i++) {
+      names.push(`Sesi ${i}`);
+    }
+    return names;
+  }
+
+  closeCurrentLiveSession() {
+    const st = this.getLiveSessionState();
+    const closedSession = `Sesi ${st.activeSessionNum}`;
+    if (!st.closedSessions.includes(closedSession)) {
+      st.closedSessions.push(closedSession);
+    }
+    st.activeSessionNum += 1;
+    st.lastClosedAt = new Date().toISOString();
+    const nextSession = `Sesi ${st.activeSessionNum}`;
+    this.notify();
+    return { closedSession, nextSession };
+  }
+
+  resetLiveSessions() {
+    const st = this.getLiveSessionState();
+    st.cycleId += 1;
+    st.activeSessionNum = 1;
+    st.closedSessions = [];
+    st.lastResetAt = new Date().toISOString();
+    this.notify();
     return 'Sesi 1';
   }
 
-  setActiveLiveSession(session) {
-    const valid = ['Sesi 1', 'Sesi 2', 'Sesi 3'].includes(session) ? session : 'Sesi 1';
-    try {
-      localStorage.setItem('kas_juara_active_live_session', valid);
-    } catch (e) { /* ignore */ }
-    return valid;
+  getCycleSessionReport(sessionName = null, cycleId = this.getLiveCycleId()) {
+    const excludedCategories = ['Dana Investor', 'Bagi Hasil Investor', 'Bagi Hasil Pengelola', 'Pengembalian Modal Investor', 'Investasi Modal', 'Pelunasan Piutang'];
+    const list = (this.state.transactions || []).filter((t) => {
+      if (t.type !== 'masuk') return false;
+      if (excludedCategories.includes(t.category)) return false;
+      if (t.sourceType === 'investor' || t.sourceType === 'investor_payout') return false;
+      const tCycle = t.liveCycleId || 1;
+      if (tCycle !== cycleId) return false;
+      if (sessionName && t.liveSession !== sessionName) return false;
+      return true;
+    });
+
+    let totalOmzet = 0;
+    let totalPasang = 0;
+    list.forEach((t) => {
+      const qty = (t.items && Array.isArray(t.items) && t.items.length > 0)
+        ? t.items.reduce((s, it) => s + (Number(it.qty) || 1), 0)
+        : (Number(t.itemCount) || 1);
+      totalOmzet += Number(t.amount) || 0;
+      totalPasang += qty;
+    });
+
+    return {
+      countTrx: list.length,
+      totalOmzet,
+      totalPasang,
+      transactions: list
+    };
   }
 
   getLiveSessionReport(targetDate = getLocalDateString()) {
@@ -926,11 +1000,7 @@ class Store {
     });
 
     const emptyBucket = () => ({ countTrx: 0, totalOmzet: 0, totalPasang: 0, transactions: [] });
-    const sessions = {
-      'Sesi 1': emptyBucket(),
-      'Sesi 2': emptyBucket(),
-      'Sesi 3': emptyBucket()
-    };
+    const sessions = {};
     const untagged = emptyBucket();
     const totals = { countTrx: 0, totalOmzet: 0, totalPasang: 0 };
 
@@ -940,18 +1010,37 @@ class Store {
         : (Number(t.itemCount) || 1);
       const amount = Number(t.amount) || 0;
 
-      const bucket = sessions[t.liveSession] || untagged;
-      bucket.countTrx += 1;
-      bucket.totalOmzet += amount;
-      bucket.totalPasang += qty;
-      bucket.transactions.push(t);
+      if (t.liveSession && /^Sesi\s+\d+$/i.test(t.liveSession)) {
+        if (!sessions[t.liveSession]) sessions[t.liveSession] = emptyBucket();
+        sessions[t.liveSession].countTrx += 1;
+        sessions[t.liveSession].totalOmzet += amount;
+        sessions[t.liveSession].totalPasang += qty;
+        sessions[t.liveSession].transactions.push(t);
+      } else {
+        untagged.countTrx += 1;
+        untagged.totalOmzet += amount;
+        untagged.totalPasang += qty;
+        untagged.transactions.push(t);
+      }
 
       totals.countTrx += 1;
       totals.totalOmzet += amount;
       totals.totalPasang += qty;
     });
 
-    return { date: targetDate, sessions, untagged, totals };
+    if (Object.keys(sessions).length === 0) {
+      sessions['Sesi 1'] = emptyBucket();
+      sessions['Sesi 2'] = emptyBucket();
+      sessions['Sesi 3'] = emptyBucket();
+    }
+
+    const sessionNames = Object.keys(sessions).sort((a, b) => {
+      const na = parseInt(a.replace(/\D/g, ''), 10) || 0;
+      const nb = parseInt(b.replace(/\D/g, ''), 10) || 0;
+      return na - nb;
+    });
+
+    return { date: targetDate, sessionNames, sessions, untagged, totals };
   }
 
   /**
