@@ -40,13 +40,18 @@ export function renderTransaksiListPage(store, filterType = 'all', isAdmin = tru
       <div class="flex flex-col w-full px-4 pt-3 pb-6 gap-3.5">
         <!-- Sesi Live Switcher -->
         <section class="glass-card glass-sheen rounded-xl p-2 flex flex-col gap-1.5">
-          <div class="flex items-center justify-between px-1">
+          <div class="flex items-center justify-between gap-2 px-1">
             <span class="font-label-sm text-[11px] font-bold text-on-surface flex items-center gap-1">
               <span class="material-symbols-outlined text-[15px] text-primary">live_tv</span>
-              <span>Sesi Live</span>
+              <span>Sesi Kerja:</span>
+              <select id="select-active-live-session" class="px-2 py-0.5 rounded-lg glass-input text-[11px] font-bold text-primary focus:outline-none">
+                ${['Sesi 1', 'Sesi 2', 'Sesi 3'].map((sesi) => `
+                  <option value="${sesi}" ${activeLiveSession === sesi ? 'selected' : ''}>${sesi}</option>
+                `).join('')}
+              </select>
             </span>
-            <span id="active-session-hint" class="text-[10px] text-on-surface-variant">
-              ${initialSession === 'all' ? `Aktif input: ${activeLiveSession}` : `Laporan reset per ${initialSession}`}
+            <span id="active-session-hint" class="text-[10px] text-on-surface-variant truncate">
+              ${initialSession === 'all' ? `Aktif input: ${activeLiveSession}` : `Lihat ${initialSession}`}
             </span>
           </div>
           <div class="grid grid-cols-4 gap-1">
@@ -543,7 +548,12 @@ export function initTransaksiListPage(router, store, initialFilter = 'all', isAd
               </button>
             </div>
           </div>
-        ` : isKasir ? (isMasuk ? `
+        ` : isKasir ? (isMasuk ? (() => {
+          const activeSesi = store.getActiveLiveSession ? store.getActiveLiveSession() : 'Sesi 1';
+          const n = new Date();
+          const today = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+          const isSameActiveSession = trx.liveSession === activeSesi && trx.date === today;
+          return isSameActiveSession ? `
           <div class="flex items-center gap-1 pt-1.5 border-t border-white/30">
             <button
               type="button"
@@ -554,7 +564,15 @@ export function initTransaksiListPage(router, store, initialFilter = 'all', isAd
               <span>+ Barang</span>
             </button>
           </div>
-        ` : '') : `
+          ` : `
+          <div class="flex items-center justify-center gap-1 pt-1.5 border-t border-white/30">
+            <span class="inline-flex items-center gap-0.5 px-2 py-1 rounded-md text-on-surface-variant text-[9px]">
+              <span class="material-symbols-outlined text-[10px]">lock</span>
+              <span>Hanya Lihat (${trx.liveSession || 'Sesi Lain'})</span>
+            </span>
+          </div>
+          `;
+        })() : '') : `
           <div class="flex items-center justify-center gap-1 pt-1.5 border-t border-white/30">
             <span class="inline-flex items-center gap-0.5 px-2 py-1 rounded-md text-on-surface-variant text-[9px]">
               <span class="material-symbols-outlined text-[10px]">lock</span>
@@ -704,7 +722,12 @@ export function initTransaksiListPage(router, store, initialFilter = 'all', isAd
                 >
                   <span class="material-symbols-outlined text-[11px]">delete</span>
                   <span>Hapus</span>
-                </button>` : isKasir ? (trx.type === 'masuk' ? `
+                </button>` : isKasir ? (trx.type === 'masuk' ? (() => {
+                  const activeSesi = store.getActiveLiveSession ? store.getActiveLiveSession() : 'Sesi 1';
+                  const n = new Date();
+                  const today = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+                  const isSameActiveSession = trx.liveSession === activeSesi && trx.date === today;
+                  return isSameActiveSession ? `
                 <button
                   type="button"
                   data-add-item-trx="${trx.id}"
@@ -712,7 +735,11 @@ export function initTransaksiListPage(router, store, initialFilter = 'all', isAd
                 >
                   <span class="material-symbols-outlined text-[11px]">add_shopping_cart</span>
                   <span>+ Barang</span>
-                </button>` : '') : `<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-on-surface-variant text-[9px]">
+                </button>` : `<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-on-surface-variant text-[9px]">
+                  <span class="material-symbols-outlined text-[10px]">lock</span>
+                  <span>Hanya Lihat</span>
+                </span>`;
+                })() : '') : `<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-on-surface-variant text-[9px]">
                   <span class="material-symbols-outlined text-[10px]">lock</span>
                   <span>Read-only</span>
                 </span>`}
@@ -738,21 +765,37 @@ export function initTransaksiListPage(router, store, initialFilter = 'all', isAd
   }
 
   const sessionTabButtons = document.querySelectorAll('.session-tab-btn');
+  const selectActiveLiveSession = document.getElementById('select-active-live-session');
+
+  function updateSessionTabUI() {
+    sessionTabButtons.forEach((b) => {
+      const active = (b.getAttribute('data-session-tab') || 'all') === currentSession;
+      b.className = `session-tab-btn py-1.5 px-1.5 rounded-lg font-label-md text-[11px] transition-all text-center ${active ? 'glass-seg-active text-primary font-bold' : 'text-on-surface-variant'}`;
+    });
+    const hintEl = document.getElementById('active-session-hint');
+    if (hintEl) {
+      const activeSesi = store.getActiveLiveSession ? store.getActiveLiveSession() : 'Sesi 1';
+      hintEl.textContent = currentSession === 'all' ? `Aktif input: ${activeSesi}` : (currentSession === activeSesi ? `Aktif: ${activeSesi}` : `Lihat ${currentSession} (Read-only)`);
+    }
+  }
+
+  if (selectActiveLiveSession) {
+    selectActiveLiveSession.addEventListener('change', (e) => {
+      const nextSesi = e.target.value;
+      if (store.setActiveLiveSession) {
+        store.setActiveLiveSession(nextSesi);
+      }
+      currentSession = nextSesi;
+      updateSessionTabUI();
+      renderItems();
+      showToast(`Sesi kerja aktif pindah ke ${nextSesi}`, 'info', 2000);
+    });
+  }
+
   sessionTabButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
       currentSession = btn.getAttribute('data-session-tab') || 'all';
-      if (currentSession !== 'all' && store.setActiveLiveSession) {
-        store.setActiveLiveSession(currentSession);
-      }
-      sessionTabButtons.forEach((b) => {
-        const active = (b.getAttribute('data-session-tab') || 'all') === currentSession;
-        b.className = `session-tab-btn py-1.5 px-1.5 rounded-lg font-label-md text-[11px] transition-all text-center ${active ? 'glass-seg-active text-primary font-bold' : 'text-on-surface-variant'}`;
-      });
-      const hintEl = document.getElementById('active-session-hint');
-      if (hintEl) {
-        const activeSesi = store.getActiveLiveSession ? store.getActiveLiveSession() : 'Sesi 1';
-        hintEl.textContent = currentSession === 'all' ? `Aktif input: ${activeSesi}` : `Laporan reset per ${currentSession}`;
-      }
+      updateSessionTabUI();
       renderItems();
     });
   });
@@ -954,6 +997,15 @@ export function initTransaksiListPage(router, store, initialFilter = 'all', isAd
         e.stopPropagation();
         addItemTargetTrxId = btn.getAttribute('data-add-item-trx');
         const trx = store.getTransactionById(addItemTargetTrxId);
+        if (!isAdmin && isKasir && trx) {
+          const activeSesi = store.getActiveLiveSession ? store.getActiveLiveSession() : 'Sesi 1';
+          const n = new Date();
+          const today = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+          if (trx.liveSession !== activeSesi || trx.date !== today) {
+            showToast('Transaksi sesi lain hanya bisa dilihat. Hanya Admin yang dapat mengedit.', 'error');
+            return;
+          }
+        }
         const subtitle = document.getElementById('add-item-modal-subtitle');
         if (subtitle && trx) subtitle.textContent = (trx.buyer ? trx.buyer + ' • ' : '') + (trx.nota || addItemTargetTrxId);
         // Reset fields
