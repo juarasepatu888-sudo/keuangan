@@ -729,7 +729,7 @@ export function initLaporanPage(router, store, initialPeriod = 'bulan') {
                   <span class="px-1.5 py-0.2 rounded bg-primary/15 text-primary font-bold text-[9px] shrink-0">${t.liveSession || 'Tanpa Sesi'}</span>
                   <span class="font-semibold text-on-surface truncate">${t.title || t.buyer || 'Penjualan'}</span>
                 </div>
-                <span class="text-[9px] text-on-surface-variant">${t.time || ''} • ${qty} Pasang</span>
+                <span class="text-[9px] text-on-surface-variant">${t.time || ''} • ${qty} Pasang${t.cashierName ? ` • ${t.cashierName}` : ''}</span>
               </div>
               <span class="font-bold text-emerald-700 font-tabular shrink-0">+${formatRupiah(t.amount, '')}</span>
             </div>

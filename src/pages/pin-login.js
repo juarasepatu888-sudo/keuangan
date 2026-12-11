@@ -14,12 +14,36 @@ export function renderPinLoginPage() {
 
       <!-- PIN Input & Numpad (grup PIN didekatkan ke tombol angka) -->
       <div class="w-full max-w-[320px] mx-auto my-4">
-        <div class="flex flex-col items-center mb-6">
+        <div class="flex flex-col items-center mb-4">
           <span class="font-label-md text-sm font-semibold uppercase tracking-wider" style="color:#ffffff;">Buka Buku Kas</span>
-          <p class="font-body-sm text-xs mt-0.5 text-center" style="color:rgba(255,255,255,0.6);">Masukkan 6 Digit PIN</p>
+
+          <!-- Mode Switcher: Admin/Atasan vs Kasir -->
+          <div class="w-full grid grid-cols-2 gap-1.5 p-1 rounded-xl glass-dark mt-3 border border-white/10">
+            <button type="button" id="btn-mode-staff" class="py-2 px-2 rounded-lg text-xs font-bold transition-all glass-seg-active text-white">
+              Admin / Atasan
+            </button>
+            <button type="button" id="btn-mode-kasir" class="py-2 px-2 rounded-lg text-xs font-medium transition-all text-white/60">
+              Kasir (Username)
+            </button>
+          </div>
+
+          <!-- Kasir Username Box (hidden by default) -->
+          <div id="kasir-login-box" class="hidden w-full flex-col gap-2 mt-3">
+            <input
+              type="text"
+              id="login-kasir-username"
+              placeholder="Ketik username kasir..."
+              autocomplete="username"
+              autocapitalize="none"
+              class="w-full px-3.5 py-2.5 rounded-xl glass-input text-sm text-white placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-on-tertiary-container"
+            />
+            <div id="kasir-quick-chips" class="flex flex-wrap gap-1.5 justify-center"></div>
+          </div>
+
+          <p id="pin-subtitle" class="font-body-sm text-xs mt-2.5 text-center" style="color:rgba(255,255,255,0.6);">Masukkan 6 Digit PIN</p>
           
           <!-- PIN Indicator Dots -->
-          <div id="pin-indicator-group" class="flex items-center gap-3.5 mt-5">
+          <div id="pin-indicator-group" class="flex items-center gap-3.5 mt-4">
             <div class="w-3.5 h-3.5 rounded-full glass-chip transition-all duration-150"></div>
             <div class="w-3.5 h-3.5 rounded-full glass-chip transition-all duration-150"></div>
             <div class="w-3.5 h-3.5 rounded-full glass-chip transition-all duration-150"></div>
@@ -78,12 +102,63 @@ export function renderPinLoginPage() {
 
 export function initPinLoginPage(router, store) {
   let pin = '';
-  const shop = store.getShop();
-  const adminPin = shop.pin || '123456';
-  const atasanPin = shop.pinAtasan || '888888'; // default pin atasan jika belum diset
-  const kasirPin = shop.pinKasir || '111111';   // default pin kasir jika belum diset
+  let loginMode = 'staff'; // 'staff' | 'kasir'
   const dots = document.querySelectorAll('#pin-indicator-group > div');
   const errorMsg = document.getElementById('pin-error-msg');
+  const btnModeStaff = document.getElementById('btn-mode-staff');
+  const btnModeKasir = document.getElementById('btn-mode-kasir');
+  const kasirBox = document.getElementById('kasir-login-box');
+  const kasirUsernameInput = document.getElementById('login-kasir-username');
+  const kasirQuickChips = document.getElementById('kasir-quick-chips');
+  const pinSubtitle = document.getElementById('pin-subtitle');
+
+  function renderKasirChips() {
+    if (!kasirQuickChips) return;
+    const allKasirs = store.getKasirAccounts ? store.getKasirAccounts() : [];
+    const activeKasirs = allKasirs.filter((a) => a.active !== false);
+    if (allKasirs.length === 0) {
+      kasirQuickChips.innerHTML = `<button type="button" data-pick-kasir="kasir" class="px-2.5 py-1 rounded-full glass-chip text-[11px] text-white/80 font-semibold">@kasir (default)</button>`;
+    } else if (activeKasirs.length === 0) {
+      kasirQuickChips.innerHTML = `<span class="text-[11px] text-rose-300">Belum ada akun kasir aktif.</span>`;
+    } else {
+      kasirQuickChips.innerHTML = activeKasirs.map((a) => `
+        <button type="button" data-pick-kasir="${a.username}" class="px-2.5 py-1 rounded-full glass-chip text-[11px] text-white font-semibold hover:bg-white/20 active:scale-95 transition-all">
+          ${a.name} <span class="opacity-60">(@${a.username})</span>
+        </button>
+      `).join('');
+    }
+
+    kasirQuickChips.querySelectorAll('[data-pick-kasir]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        if (kasirUsernameInput) {
+          kasirUsernameInput.value = chip.getAttribute('data-pick-kasir') || '';
+        }
+        if (errorMsg) errorMsg.textContent = '';
+      });
+    });
+  }
+
+  function setLoginMode(mode) {
+    loginMode = mode;
+    pin = '';
+    updateDots();
+    if (errorMsg) errorMsg.textContent = '';
+    if (mode === 'kasir') {
+      if (btnModeKasir) btnModeKasir.className = 'py-2 px-2 rounded-lg text-xs font-bold transition-all glass-seg-active text-white';
+      if (btnModeStaff) btnModeStaff.className = 'py-2 px-2 rounded-lg text-xs font-medium transition-all text-white/60';
+      if (kasirBox) { kasirBox.classList.remove('hidden'); kasirBox.classList.add('flex'); }
+      if (pinSubtitle) pinSubtitle.textContent = 'Pilih Username & Masukkan 6 Digit PIN';
+      renderKasirChips();
+    } else {
+      if (btnModeStaff) btnModeStaff.className = 'py-2 px-2 rounded-lg text-xs font-bold transition-all glass-seg-active text-white';
+      if (btnModeKasir) btnModeKasir.className = 'py-2 px-2 rounded-lg text-xs font-medium transition-all text-white/60';
+      if (kasirBox) { kasirBox.classList.add('hidden'); kasirBox.classList.remove('flex'); }
+      if (pinSubtitle) pinSubtitle.textContent = 'Masukkan 6 Digit PIN';
+    }
+  }
+
+  if (btnModeStaff) btnModeStaff.addEventListener('click', () => setLoginMode('staff'));
+  if (btnModeKasir) btnModeKasir.addEventListener('click', () => setLoginMode('kasir'));
 
   function updateDots() {
     dots.forEach((dot, idx) => {
@@ -106,19 +181,55 @@ export function initPinLoginPage(router, store) {
     const kasirPin = shop.pinKasir || '111111';
 
     let detectedRole = null;
-    // Verifikasi async — mendukung plain text (lama) dan SHA-256 hash (baru)
-    const [isAdmin, isAtasan, isKasir] = await Promise.all([
-      checkPinHash(pin, adminPin),
-      atasanPin ? checkPinHash(pin, atasanPin) : Promise.resolve(false),
-      kasirPin ? checkPinHash(pin, kasirPin) : Promise.resolve(false)
-    ]);
+    let detectedUserName = '';
+    let customErrMsg = 'PIN salah, silakan coba lagi.';
 
-    if (isAdmin) detectedRole = 'admin';
-    else if (isAtasan) detectedRole = 'atasan';
-    else if (isKasir) detectedRole = 'kasir';
+    if (loginMode === 'kasir') {
+      const uname = (kasirUsernameInput ? kasirUsernameInput.value : '').trim().toLowerCase().replace(/\s+/g, '');
+      if (!uname) {
+        customErrMsg = 'Pilih atau ketik username kasir dulu.';
+      } else {
+        const allKasirs = store.getKasirAccounts ? store.getKasirAccounts() : [];
+        if (allKasirs.length > 0) {
+          const acc = allKasirs.find((a) => a.username === uname);
+          if (!acc) {
+            customErrMsg = `Username "${uname}" tidak ditemukan.`;
+          } else if (acc.active === false) {
+            customErrMsg = `Akun "${uname}" sedang dinonaktifkan Admin.`;
+          } else if (await checkPinHash(pin, acc.pin)) {
+            detectedRole = 'kasir';
+            detectedUserName = acc.name || acc.username;
+          }
+        } else {
+          // Fallback jika Admin belum membuat akun kasir custom
+          if (uname === 'kasir' && (await checkPinHash(pin, kasirPin))) {
+            detectedRole = 'kasir';
+            detectedUserName = 'Kasir';
+          } else if (uname !== 'kasir') {
+            customErrMsg = 'Username default adalah "kasir" (atau buat akun di Pengaturan).';
+          }
+        }
+      }
+    } else {
+      const [isAdmin, isAtasan] = await Promise.all([
+        checkPinHash(pin, adminPin),
+        atasanPin ? checkPinHash(pin, atasanPin) : Promise.resolve(false)
+      ]);
+      if (isAdmin) {
+        detectedRole = 'admin';
+        detectedUserName = 'Admin';
+      } else if (isAtasan) {
+        detectedRole = 'atasan';
+        detectedUserName = 'Atasan';
+      }
+    }
 
     if (detectedRole) {
-      store.setRole(detectedRole);
+      if (store.setCurrentUser) {
+        store.setCurrentUser(detectedRole, detectedUserName);
+      } else {
+        store.setRole(detectedRole);
+      }
 
       // Migrasi PIN plain text → SHA-256 hash (hanya Admin yang bisa, karena butuh updateShop)
       if (detectedRole === 'admin') {
@@ -127,9 +238,7 @@ export function initPinLoginPage(router, store) {
       }
 
       if (errorMsg) errorMsg.textContent = '';
-      const greeting = detectedRole === 'admin'
-        ? 'Selamat Datang, Admin!'
-        : (detectedRole === 'kasir' ? 'Selamat Datang, Kasir!' : 'Selamat Datang, Atasan!');
+      const greeting = `Selamat Datang, ${detectedUserName}!`;
       const landingRoute = detectedRole === 'kasir' ? 'transaksi' : 'dashboard';
       showToast(greeting, 'success');
       setTimeout(() => {
@@ -146,7 +255,7 @@ export function initPinLoginPage(router, store) {
         }
       }, 300);
     } else {
-      if (errorMsg) errorMsg.textContent = 'PIN salah, silakan coba lagi.';
+      if (errorMsg) errorMsg.textContent = customErrMsg;
       pin = '';
       updateDots();
       const group = document.getElementById('pin-indicator-group');

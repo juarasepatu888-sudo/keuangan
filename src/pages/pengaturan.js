@@ -199,16 +199,66 @@ export function renderPengaturanPage(store, isAdmin = true) {
 
             <div class="flex items-center justify-between py-2">
               <div class="flex flex-col">
-                <span class="font-label-md text-xs font-semibold text-on-surface">PIN Kasir (Kasir & Kirim)</span>
-                <span class="text-[11px] text-on-surface-variant">PIN saat ini: <strong class="text-on-surface">${isPinHashed(shop.pinKasir) ? '••••••' : (shop.pinKasir || '111111')}</strong></span>
+                <span class="font-label-md text-xs font-semibold text-on-surface">PIN Kasir Default</span>
+                <span class="text-[11px] text-on-surface-variant">Dipakai jika belum ada akun kasir (@kasir • <strong class="text-on-surface">${isPinHashed(shop.pinKasir) ? '••••••' : (shop.pinKasir || '111111')}</strong>)</span>
               </div>
               <button 
                 type="button" 
                 id="btn-change-pin-kasir"
                 class="px-3 py-1.5 rounded-lg glass-chip-btn text-primary font-label-md text-xs font-semibold"
               >
-                Ubah PIN Kasir
+                Ubah PIN
               </button>
+            </div>
+
+            <!-- Manajemen Akun Kasir (Username + PIN) -->
+            <div class="flex flex-col gap-2 py-2.5">
+              <div class="flex items-center justify-between">
+                <div class="flex flex-col">
+                  <span class="font-label-md text-xs font-semibold text-on-surface">Akun Kasir (Username + PIN)</span>
+                  <span class="text-[11px] text-on-surface-variant">Buat akun terpisah untuk tiap kasir</span>
+                </div>
+                <span class="text-[10px] px-2 py-0.5 rounded-full glass-chip font-bold text-primary">${(shop.kasirAccounts || []).length} Akun</span>
+              </div>
+
+              <!-- Form Tambah Kasir -->
+              <div class="glass-panel rounded-xl p-2.5 flex flex-col gap-2">
+                <div class="grid grid-cols-2 gap-1.5">
+                  <input type="text" id="input-kasir-name" placeholder="Nama (mis: Budi)" class="px-2.5 py-1.5 rounded-lg glass-input text-xs text-on-surface focus:outline-none" />
+                  <input type="text" id="input-kasir-username" placeholder="Username (mis: budi)" autocapitalize="none" class="px-2.5 py-1.5 rounded-lg glass-input text-xs text-on-surface focus:outline-none" />
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <input type="password" inputmode="numeric" maxlength="6" id="input-kasir-pin" placeholder="PIN 6 angka" class="flex-1 px-2.5 py-1.5 rounded-lg glass-input text-xs text-on-surface focus:outline-none" />
+                  <button type="button" id="btn-add-kasir-account" class="px-3 py-1.5 rounded-lg glass-primary glass-btn text-primary-btn text-xs font-bold flex items-center gap-1 shrink-0">
+                    <span class="material-symbols-outlined text-[15px]">person_add</span>
+                    <span>Tambah</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- List Akun Kasir -->
+              <div id="kasir-accounts-list" class="flex flex-col gap-1.5">
+                ${(shop.kasirAccounts && shop.kasirAccounts.length > 0) ? shop.kasirAccounts.map((acc) => `
+                  <div class="glass-panel rounded-xl px-2.5 py-2 flex items-center justify-between gap-2">
+                    <div class="flex flex-col min-w-0">
+                      <div class="flex items-center gap-1.5">
+                        <span class="text-xs font-bold text-on-surface truncate">${acc.name}</span>
+                        <span class="text-[10px] font-mono text-primary">@${acc.username}</span>
+                        <span class="px-1.5 py-0.2 rounded-full text-[9px] font-bold ${acc.active !== false ? 'bg-emerald-500/20 text-emerald-700' : 'bg-rose-500/20 text-rose-700'}">
+                          ${acc.active !== false ? 'Aktif' : 'Nonaktif'}
+                        </span>
+                      </div>
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                      <button type="button" data-kasir-pin="${acc.id}" class="px-2 py-1 rounded-md glass-chip-btn text-primary text-[10px] font-semibold">PIN</button>
+                      <button type="button" data-kasir-toggle="${acc.id}" class="px-2 py-1 rounded-md glass-chip-btn text-amber-700 text-[10px] font-semibold">${acc.active !== false ? 'Nonaktif' : 'Aktifkan'}</button>
+                      <button type="button" data-kasir-delete="${acc.id}" class="px-2 py-1 rounded-md glass-rose text-rose-700 text-[10px] font-semibold">Hapus</button>
+                    </div>
+                  </div>
+                `).join('') : `
+                  <p class="text-[11px] text-on-surface-variant italic px-1">Belum ada akun kasir khusus. Kasir masih memakai username <strong>kasir</strong> & PIN default.</p>
+                `}
+              </div>
             </div>
             ` : ''}
 
@@ -763,6 +813,86 @@ export function initPengaturanPage(router, store, isAdmin = true) {
   if (btnPinKasir && isAdmin) {
     btnPinKasir.addEventListener('click', () => handleChangeRolePin('pinKasir', 'Kasir'));
   }
+
+  // Manajemen Akun Kasir (Username + PIN)
+  const btnAddKasir = document.getElementById('btn-add-kasir-account');
+  if (btnAddKasir && isAdmin) {
+    btnAddKasir.addEventListener('click', async () => {
+      const nameEl = document.getElementById('input-kasir-name');
+      const userEl = document.getElementById('input-kasir-username');
+      const pinEl = document.getElementById('input-kasir-pin');
+      const name = (nameEl ? nameEl.value : '').trim();
+      const username = (userEl ? userEl.value : '').trim().toLowerCase().replace(/\s+/g, '');
+      const rawPin = (pinEl ? pinEl.value : '').trim();
+
+      if (!name || !username) {
+        showToast('Nama dan username kasir wajib diisi.', 'error');
+        return;
+      }
+      if (!/^[a-z0-9._-]+$/.test(username)) {
+        showToast('Username hanya boleh huruf kecil, angka, titik, atau garis bawah.', 'error');
+        return;
+      }
+      if (!/^\d{6}$/.test(rawPin)) {
+        showToast('PIN kasir harus berupa 6 angka.', 'error');
+        return;
+      }
+      const existing = store.getKasirAccounts ? store.getKasirAccounts() : [];
+      if (existing.some((a) => a.username === username)) {
+        showToast(`Username "@${username}" sudah dipakai.`, 'error');
+        return;
+      }
+
+      const hashed = await hashPin(rawPin);
+      store.addKasirAccount({ username, name, pin: hashed });
+      showToast(`Akun kasir ${name} (@${username}) ditambahkan!`, 'success');
+      router.navigate('pengaturan');
+    });
+  }
+
+  document.querySelectorAll('[data-kasir-pin]').forEach((btn) => {
+    if (!isAdmin) return;
+    btn.addEventListener('click', async () => {
+      const id = btn.getAttribute('data-kasir-pin');
+      const newPin = prompt('Masukkan 6 digit PIN baru untuk kasir ini:');
+      if (newPin === null) return;
+      const clean = newPin.trim();
+      if (!/^\d{6}$/.test(clean)) {
+        showToast('PIN harus berupa 6 angka.', 'error');
+        return;
+      }
+      const hashed = await hashPin(clean);
+      store.updateKasirAccount(id, { pin: hashed });
+      showToast('PIN kasir berhasil diperbarui!', 'success');
+      router.navigate('pengaturan');
+    });
+  });
+
+  document.querySelectorAll('[data-kasir-toggle]').forEach((btn) => {
+    if (!isAdmin) return;
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-kasir-toggle');
+      const acc = (store.getKasirAccounts ? store.getKasirAccounts() : []).find((a) => a.id === id);
+      if (!acc) return;
+      const nextActive = acc.active === false;
+      store.updateKasirAccount(id, { active: nextActive });
+      showToast(`Akun ${acc.name} ${nextActive ? 'diaktifkan' : 'dinonaktifkan'}.`, 'info');
+      router.navigate('pengaturan');
+    });
+  });
+
+  document.querySelectorAll('[data-kasir-delete]').forEach((btn) => {
+    if (!isAdmin) return;
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-kasir-delete');
+      const acc = (store.getKasirAccounts ? store.getKasirAccounts() : []).find((a) => a.id === id);
+      if (!acc) return;
+      if (!confirm(`Hapus akun kasir ${acc.name} (@${acc.username})?`)) return;
+      store.deleteKasirAccount(id);
+      showToast(`Akun ${acc.name} dihapus.`, 'info');
+      router.navigate('pengaturan');
+    });
+  });
 
   // Lock App
   const btnLock = document.getElementById('btn-lock-app');

@@ -26,8 +26,11 @@ export function renderBottomNav(activeRoute = 'dashboard', roleOrIsAdmin = 'admi
         <span class="material-symbols-outlined text-[9px]">manage_accounts</span>ADMIN
        </span>`;
   } else if (role === 'kasir') {
-    roleBadge = `<span class="absolute top-1 right-2 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[8px] font-bold bg-amber-900/80 text-amber-300 border border-amber-700/60 tracking-wide">
-        <span class="material-symbols-outlined text-[9px]">point_of_sale</span>KASIR
+    let userName = '';
+    try { userName = sessionStorage.getItem('kas_juara_user_name') || ''; } catch (e) { /* ignore */ }
+    const label = userName && userName.toLowerCase() !== 'kasir' ? `KASIR • ${userName.toUpperCase()}` : 'KASIR';
+    roleBadge = `<span class="absolute top-1 right-2 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[8px] font-bold bg-amber-900/80 text-amber-300 border border-amber-700/60 tracking-wide max-w-[140px] truncate">
+        <span class="material-symbols-outlined text-[9px]">point_of_sale</span>${label}
        </span>`;
   } else {
     roleBadge = `<span class="absolute top-1 right-2 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[8px] font-bold bg-blue-900/80 text-blue-300 border border-blue-700/60 tracking-wide">

@@ -784,6 +784,69 @@ class Store {
     }
   }
 
+  getCurrentUserName() {
+    try {
+      const name = sessionStorage.getItem('kas_juara_user_name');
+      if (name) return name;
+    } catch (e) { /* ignore */ }
+    const role = this.getRole();
+    if (role === 'admin') return 'Admin';
+    if (role === 'atasan') return 'Atasan';
+    if (role === 'kasir') return 'Kasir';
+    return 'Admin';
+  }
+
+  setCurrentUser(role, name) {
+    this.setRole(role);
+    try {
+      if (name) sessionStorage.setItem('kas_juara_user_name', String(name));
+      else sessionStorage.removeItem('kas_juara_user_name');
+    } catch (e) { /* ignore */ }
+  }
+
+  getKasirAccounts() {
+    const shop = this.state.shop || {};
+    return Array.isArray(shop.kasirAccounts) ? shop.kasirAccounts : [];
+  }
+
+  addKasirAccount({ username, name, pin }) {
+    if (!this.state.shop) this.state.shop = {};
+    const list = Array.isArray(this.state.shop.kasirAccounts) ? [...this.state.shop.kasirAccounts] : [];
+    const cleanUser = String(username || '').trim().toLowerCase().replace(/\s+/g, '');
+    const acc = {
+      id: `KSR-${Date.now()}`,
+      username: cleanUser,
+      name: String(name || cleanUser).trim(),
+      pin,
+      active: true,
+      createdAt: new Date().toISOString()
+    };
+    list.push(acc);
+    this.state.shop = { ...this.state.shop, kasirAccounts: list };
+    this.notify();
+    return acc;
+  }
+
+  updateKasirAccount(id, patch = {}) {
+    if (!this.state.shop || !Array.isArray(this.state.shop.kasirAccounts)) return null;
+    let updated = null;
+    const list = this.state.shop.kasirAccounts.map((acc) => {
+      if (acc.id !== id) return acc;
+      updated = { ...acc, ...patch };
+      return updated;
+    });
+    this.state.shop = { ...this.state.shop, kasirAccounts: list };
+    this.notify();
+    return updated;
+  }
+
+  deleteKasirAccount(id) {
+    if (!this.state.shop || !Array.isArray(this.state.shop.kasirAccounts)) return;
+    const list = this.state.shop.kasirAccounts.filter((acc) => acc.id !== id);
+    this.state.shop = { ...this.state.shop, kasirAccounts: list };
+    this.notify();
+  }
+
   /**
    * Cek apakah user yang login adalah Admin.
    * @returns {boolean}
@@ -814,6 +877,7 @@ class Store {
   logout() {
     try {
       sessionStorage.removeItem('kas_juara_role');
+      sessionStorage.removeItem('kas_juara_user_name');
     } catch (e) { /* ignore */ }
   }
   // ──────────────────────────────────────────────────────────────────────────
@@ -842,6 +906,7 @@ class Store {
       shippingNote: trx.shippingNote || null,
       liveSession: trx.liveSession !== undefined ? trx.liveSession : (trx.type === 'masuk' && !isNonSales ? this.getActiveLiveSession() : null),
       liveCycleId: trx.liveCycleId !== undefined ? trx.liveCycleId : (trx.type === 'masuk' && !isNonSales ? this.getLiveCycleId() : null),
+      cashierName: trx.cashierName !== undefined ? trx.cashierName : this.getCurrentUserName(),
       // Payment verification - SEMUA transaksi masuk perlu verifikasi
       paymentVerification: trx.paymentVerification || (trx.type === 'masuk' && !isInvestor ? {
         status: 'pending',      // pending | verified | problematic
@@ -944,6 +1009,7 @@ class Store {
     }
     st.activeSessionNum += 1;
     st.lastClosedAt = new Date().toISOString();
+    st.lastClosedBy = this.getCurrentUserName();
     const nextSession = `Sesi ${st.activeSessionNum}`;
     this.notify();
     return { closedSession, nextSession };
@@ -2305,7 +2371,8 @@ class Store {
       shippingStatus: status !== undefined ? status : (trx.shippingStatus || 'kemas'),
       shippingCourier: courier !== undefined ? courier : trx.shippingCourier,
       shippingResi: resi !== undefined ? resi : trx.shippingResi,
-      shippingNote: note !== undefined ? note : trx.shippingNote
+      shippingNote: note !== undefined ? note : trx.shippingNote,
+      shippingUpdatedBy: this.getCurrentUserName()
     };
     this.notify();
     return this.state.transactions[idx];

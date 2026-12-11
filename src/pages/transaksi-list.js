@@ -449,6 +449,12 @@ export function initTransaksiListPage(router, store, initialFilter = 'all', isAd
               <span>${trx.liveSession}</span>
             </span>
           ` : ''}
+          ${trx.cashierName ? `
+            <span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md glass-chip text-on-surface-variant font-semibold text-[9px]">
+              <span class="material-symbols-outlined text-[10px]">badge</span>
+              <span>${trx.cashierName}</span>
+            </span>
+          ` : ''}
           ${verificationStatus ? `
             <span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md font-bold text-[9px] ${
               verificationStatus === 'verified' ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 
