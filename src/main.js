@@ -172,30 +172,50 @@ function initCloudStatusBanner(appStore) {
   let hadError = false;
   let dismissedReason = null;
 
-  onCloudStatusChange(async (status) => {
-    if (!status.ok) {
+  function refreshBanner() {
+    const status = getCloudStatus();
+    const pendingInfo = appStore.getPendingSync ? appStore.getPendingSync() : { pending: false, count: 0 };
+    const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+
+    if (isOffline || !status.ok) {
       hadError = true;
-      const msg = (status.reason || 'Koneksi ke Supabase terputus.') + ' Data sementara hanya tersimpan di perangkat ini.';
-      if (detailEl) detailEl.textContent = msg;
-      if (dismissedReason !== status.reason) {
+      const reason = isOffline ? 'Perangkat sedang offline (tidak ada internet).' : (status.reason || 'Koneksi ke Supabase terputus.');
+      const pendingNote = pendingInfo.pending
+        ? ` ${pendingInfo.count} perubahan tersimpan lokal & akan otomatis ter-upload saat online.`
+        : ' Data sementara tersimpan di perangkat ini.';
+      if (detailEl) detailEl.textContent = reason + pendingNote;
+      if (dismissedReason !== reason) {
         banner.classList.remove('hidden');
       }
+    } else if (pendingInfo.pending) {
+      if (detailEl) {
+        detailEl.textContent = `Menunggu sinkronisasi ${pendingInfo.count} perubahan lokal ke Supabase...`;
+      }
+      banner.classList.remove('hidden');
     } else {
       banner.classList.add('hidden');
       dismissedReason = null;
-      if (hadError) {
-        hadError = false;
-        try {
-          const { showToast } = await import('./components/toast.js');
-          showToast('Koneksi cloud Supabase pulih & tersinkron ✓', 'success', 3500);
-        } catch (e) { /* diabaikan */ }
-      }
+    }
+  }
+
+  onCloudStatusChange(async (status) => {
+    refreshBanner();
+    if (status.ok && hadError && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+      hadError = false;
+      try {
+        const { showToast } = await import('./components/toast.js');
+        showToast('Koneksi cloud Supabase pulih & tersinkron ✓', 'success', 3500);
+      } catch (e) { /* diabaikan */ }
     }
   });
 
+  window.addEventListener('kas-pending-sync-change', refreshBanner);
+  window.addEventListener('offline', refreshBanner);
+
   if (dismissBtn) {
     dismissBtn.addEventListener('click', () => {
-      dismissedReason = getCloudStatus().reason || '__dismissed__';
+      const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      dismissedReason = (isOffline ? 'Perangkat sedang offline (tidak ada internet).' : getCloudStatus().reason) || '__dismissed__';
       banner.classList.add('hidden');
     });
   }
@@ -208,6 +228,7 @@ function initCloudStatusBanner(appStore) {
       retryBtn.textContent = 'Mencoba...';
       try {
         await appStore.retryCloudSync();
+        refreshBanner();
       } catch (e) {
         try {
           const { showToast } = await import('./components/toast.js');
@@ -221,9 +242,13 @@ function initCloudStatusBanner(appStore) {
   }
 
   window.addEventListener('online', () => {
-    if (!getCloudStatus().ok) {
-      appStore.retryCloudSync().catch(() => {});
+    refreshBanner();
+    const pendingInfo = appStore.getPendingSync ? appStore.getPendingSync() : { pending: false };
+    if (!getCloudStatus().ok || pendingInfo.pending) {
+      appStore.retryCloudSync().then(() => refreshBanner()).catch(() => {});
     }
   });
+
+  refreshBanner();
 }
 

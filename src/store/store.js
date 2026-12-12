@@ -16,6 +16,7 @@ import {
 const STORAGE_KEY = 'kas_juara_sepatu_data_v1';
 // Salinan darurat bila data tersimpan rusak / gagal diparse
 const BACKUP_KEY = 'kas_juara_sepatu_data_v1__backup';
+const PENDING_SYNC_KEY = 'kas_juara_pending_sync_v1';
 
 class Store {
   constructor() {
@@ -32,37 +33,165 @@ class Store {
     setTimeout(() => this._initSupabase(), 800);
   }
 
+  getPendingSync() {
+    try {
+      const raw = localStorage.getItem(PENDING_SYNC_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          return {
+            pending: Boolean(parsed.pending),
+            count: Number(parsed.count) || 0,
+            lastModifiedAt: parsed.lastModifiedAt || null
+          };
+        }
+      }
+    } catch (e) { /* ignore */ }
+    return { pending: false, count: 0, lastModifiedAt: null };
+  }
+
+  _emitPendingSyncChange(info) {
+    try {
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('kas-pending-sync-change', { detail: info }));
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  markPendingSync() {
+    const prev = this.getPendingSync();
+    const next = {
+      pending: true,
+      count: (prev.count || 0) + 1,
+      lastModifiedAt: new Date().toISOString()
+    };
+    try {
+      localStorage.setItem(PENDING_SYNC_KEY, JSON.stringify(next));
+    } catch (e) { /* ignore */ }
+    this._emitPendingSyncChange(next);
+    return next;
+  }
+
+  clearPendingSync() {
+    const next = { pending: false, count: 0, lastModifiedAt: null };
+    try {
+      localStorage.setItem(PENDING_SYNC_KEY, JSON.stringify(next));
+    } catch (e) { /* ignore */ }
+    this._emitPendingSyncChange(next);
+    return next;
+  }
+
+  _mergeArrayById(remoteArr = [], localArr = []) {
+    const map = new Map();
+    (Array.isArray(remoteArr) ? remoteArr : []).forEach((item) => {
+      if (item && item.id) map.set(item.id, item);
+    });
+    (Array.isArray(localArr) ? localArr : []).forEach((item) => {
+      if (item && item.id) {
+        map.set(item.id, item);
+      }
+    });
+    const merged = Array.from(map.values());
+    merged.sort((a, b) => {
+      const idA = String(a.id || '');
+      const idB = String(b.id || '');
+      return idB.localeCompare(idA);
+    });
+    return merged;
+  }
+
+  _smartMergeStates(remoteState, localState) {
+    if (!remoteState) return localState;
+    if (!localState) return remoteState;
+
+    const remoteWithPhotos = this._mergeWithLocalPhotos(remoteState);
+    const merged = {
+      ...remoteWithPhotos,
+      transactions: this._mergeArrayById(remoteWithPhotos.transactions, localState.transactions),
+      supplies: this._mergeArrayById(remoteWithPhotos.supplies, localState.supplies),
+      investors: this._mergeArrayById(remoteWithPhotos.investors, localState.investors),
+      opnameSessions: this._mergeArrayById(remoteWithPhotos.opnameSessions, localState.opnameSessions)
+    };
+
+    // Merge kasirAccounts by id
+    const rKasir = (remoteWithPhotos.shop && remoteWithPhotos.shop.kasirAccounts) || [];
+    const lKasir = (localState.shop && localState.shop.kasirAccounts) || [];
+    if (rKasir.length > 0 || lKasir.length > 0) {
+      merged.shop = {
+        ...(remoteWithPhotos.shop || {}),
+        kasirAccounts: this._mergeArrayById(rKasir, lKasir)
+      };
+    }
+
+    // Merge liveSessionState: pilih cycleId tertinggi, lalu activeSessionNum tertinggi & gabung closedSessions
+    const rLive = remoteWithPhotos.liveSessionState || { cycleId: 1, activeSessionNum: 1, closedSessions: [] };
+    const lLive = localState.liveSessionState || { cycleId: 1, activeSessionNum: 1, closedSessions: [] };
+    if ((lLive.cycleId || 1) > (rLive.cycleId || 1)) {
+      merged.liveSessionState = { ...lLive };
+    } else if ((rLive.cycleId || 1) > (lLive.cycleId || 1)) {
+      merged.liveSessionState = { ...rLive };
+    } else {
+      const closedSet = new Set([
+        ...(Array.isArray(rLive.closedSessions) ? rLive.closedSessions : []),
+        ...(Array.isArray(lLive.closedSessions) ? lLive.closedSessions : [])
+      ]);
+      merged.liveSessionState = {
+        ...rLive,
+        ...lLive,
+        cycleId: rLive.cycleId || 1,
+        activeSessionNum: Math.max(Number(rLive.activeSessionNum) || 1, Number(lLive.activeSessionNum) || 1),
+        closedSessions: Array.from(closedSet)
+      };
+    }
+
+    return merged;
+  }
+
   /**
    * Tarik state terbaru dari Supabase atau unggah state lokal bila database cloud masih kosong.
-   * Dipakai bersama oleh inisialisasi awal dan tombol "Coba Lagi" di banner status cloud.
+   * Jika ada data offline yang belum tersinkron (pendingSync), lakukan Smart Merge lalu upload ke cloud.
    */
   async _syncFromCloud() {
+    const pendingInfo = this.getPendingSync();
     const remoteResult = await pullStateFromSupabase();
     if (remoteResult) {
       this._lastPushTimestamp = remoteResult.updatedAt || null;
 
-      // Gabungkan: gunakan remote sebagai base, pertahankan foto dari localStorage
-      const merged = this._mergeWithLocalPhotos(remoteResult.data);
+      let merged;
+      if (pendingInfo.pending) {
+        merged = this._smartMergeStates(remoteResult.data, this.state);
+      } else {
+        merged = this._mergeWithLocalPhotos(remoteResult.data);
+      }
+
       const reconciled = this._migrateReconcileSupplyTransactions(merged);
       this.state = merged;
       this._stockReportCache = null;
       this.saveState();
-      if (reconciled) {
+
+      if (pendingInfo.pending || reconciled) {
         const ts = new Date().toISOString();
         this._lastPushTimestamp = ts;
-        pushStateToSupabase(this.state, ts).catch((e) => console.warn('[Supabase] Reconcile push failed:', e.message));
+        await pushStateToSupabase(this.state, ts);
+        if (pendingInfo.pending) {
+          this.clearPendingSync();
+          showToast('Data offline berhasil di-upload ke cloud ✓', 'success', 3500);
+        }
       }
       if (this.listeners.length > 0) {
         this.listeners.forEach((fn) => {
           try { fn(this.state); } catch (err) { console.error(err); }
         });
       }
-      console.log('[Supabase] State berhasil dimuat dari cloud');
-      return { action: 'pulled' };
+      console.log('[Supabase] State berhasil disinkronkan dengan cloud');
+      return { action: pendingInfo.pending ? 'merged_pushed' : 'pulled' };
     } else {
       const ts = new Date().toISOString();
       this._lastPushTimestamp = ts;
       await pushStateToSupabase(this.state, ts);
+      if (pendingInfo.pending) {
+        this.clearPendingSync();
+      }
       console.log('[Supabase] State lokal diunggah ke cloud (pertama kali)');
       return { action: 'pushed' };
     }
@@ -88,10 +217,16 @@ class Store {
             console.log('[Supabase] Realtime echo dari diri sendiri, diabaikan.');
             return;
           }
-          const merged = this._mergeWithLocalPhotos(newState);
+          const hasPending = this.getPendingSync().pending;
+          const merged = hasPending
+            ? this._smartMergeStates(newState, this.state)
+            : this._mergeWithLocalPhotos(newState);
           this.state = merged;
           this._stockReportCache = null;
           this.saveState();
+          if (hasPending) {
+            this.triggerSupabaseSync();
+          }
           if (this.listeners.length > 0) {
             this.listeners.forEach((fn) => {
               try { fn(this.state); } catch (err) { console.error(err); }
@@ -696,6 +831,7 @@ class Store {
     // Invalidasi cache laporan stok setiap kali data berubah
     this._stockReportCache = null;
     this.saveState();
+    this.markPendingSync();
     this.listeners.forEach((fn) => {
       try { fn(this.state); } catch (err) { console.error(err); }
     });
@@ -711,15 +847,19 @@ class Store {
     if (this._supabaseSyncTimer) clearTimeout(this._supabaseSyncTimer);
     this._supabaseSyncTimer = setTimeout(async () => {
       try {
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+          throw new Error('Perangkat sedang offline');
+        }
         const ts = new Date().toISOString();
         this._lastPushTimestamp = ts;
         await pushStateToSupabase(this.state, ts);
+        this.clearPendingSync();
       } catch (e) {
-        console.warn('[Supabase] Sync gagal:', e.message);
+        console.warn('[Supabase] Sync gagal (disimpan di antrean offline):', e.message);
         const now = Date.now();
         if (now - this._lastSyncToastAt > 30000) {
           this._lastSyncToastAt = now;
-          showToast('Gagal kirim data ke cloud Supabase. Data tersimpan lokal di perangkat ini.', 'warning', 4500);
+          showToast('Mode Offline: Data tersimpan lokal & akan otomatis ter-upload saat online.', 'warning', 4500);
         }
       }
     }, 5000); // 5 detik debounce — lebih hemat request
