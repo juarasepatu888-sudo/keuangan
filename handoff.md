@@ -23,7 +23,40 @@ Dokumen acuan status dan riwayat pengembangan aplikasi **Kas Juara Sepatu (Lapor
 
 ---
 
-## 🕒 Log Pembaruan Terkini (12 - 14 November 2026)
+## 🕒 Log Pembaruan Terkini (9 - 12 Desember 2026)
+
+### 1. Mode Offline dengan Antrean Pending Sync & Smart Merge (12 Des 2026 - Commit `b6f4e9d`)
+- **Fitur:** Aplikasi tetap dapat mencatat transaksi, belanja, tutup sesi, dan pengiriman saat offline di `localStorage` dengan antrean `kas_juara_pending_sync_v1`.
+- **Auto-Sync & Smart Merge:** Saat koneksi internet kembali (`online` event) atau aplikasi dibuka kembali, `_smartMergeStates()` menggabungkan data cloud terbaru dengan data offline berdasarkan ID unik (`TRX-...`, `SUP-...`, `KSR-...`, dan `liveSessionState`) lalu mengunggahnya ke Supabase tanpa menimpa data perangkat lain.
+
+### 2. Login Multi-Kasir Username + PIN & Jejak Nama Kasir (11 Des 2026 - Commit `6e3e6e9`)
+- **Layar Login (`pin-login.js`):** Menambahkan mode **Admin / Atasan** (PIN 6 digit) dan **Kasir (Username + PIN)** dengan quick-pick chips akun kasir aktif (fallback default `@kasir` / PIN `111111` jika belum ada akun custom).
+- **Manajemen Akun Kasir (`pengaturan.js`):** Admin dapat membuat akun kasir terpisah (`Nama`, `Username`, `PIN 6 digit` terenkripsi SHA-256), mengubah PIN, mengaktifkan/menonaktifkan, atau menghapus akun (tersinkron ke Supabase).
+- **Jejak Penginput:** Setiap transaksi (`cashierName`), penutupan sesi (`lastClosedBy`), dan update pengiriman (`shippingUpdatedBy`) otomatis mencatat nama user yang bertugas.
+
+### 3. Sesi Live Tak Terbatas, Tutup Sesi & Reset Sesi Admin (10 Des 2026 - Commit `80d95f8`, `d9f61a1`, `60c8e3c`)
+- **Sesi Tanpa Batas (`Sesi 1`, `Sesi 2`, `Sesi 3`, ...):** State `liveSessionState` (`cycleId`, `activeSessionNum`, `closedSessions`) disimpan dan disinkronkan via Supabase antar-HP.
+- **Tombol `Tutup Sesi`:** Mengunci sesi aktif (`🔒`) sehingga Kasir tidak bisa mengedit/+Barang di sesi sebelumnya (hanya Admin yang bisa edit lintas sesi), dan otomatis lanjut ke sesi berikutnya dengan ringkasan KPI ter-reset dari **Rp 0**.
+- **Reset Manual Admin:** Penomoran sesi tidak otomatis reset saat ganti hari; **Admin** memiliki tombol **`Reset Sesi`** di halaman Transaksi untuk mengulang siklus ke `Sesi 1` tanpa menghapus transaksi lama.
+- **Laporan per Sesi (`laporan.js`):** Menampilkan perbandingan omzet, jumlah pasang, dan nota untuk seluruh sesi yang tercatat pada tanggal terpilih.
+
+### 4. Sistem 3 Hak Akses Role: Admin, Atasan, Kasir (10 Des 2026 - Commit `17deb4e`)
+- **Kasir:** Hanya mengakses halaman **Stock** (tanpa nominal modal/harga beli & ekspor CSV), **Transaksi** (hanya Kas Masuk penjualan, boleh `+ Catat Transaksi Baru` dan `+ Barang` pada sesi aktif; tab `- Kas Keluar` disembunyikan), dan **Kirim** (update status `Kemas → Kirim` & resi).
+- **Atasan:** Dapat membuka semua halaman secara **Read-Only** (tidak bisa menambah, mengedit, menghapus, verifikasi, atau mengubah pengaturan).
+- **Admin:** Akses penuh seluruh aplikasi termasuk manajemen PIN dan akun kasir.
+
+### 5. Skema Bagi Hasil Investasi 50:50 & Default Ongkir COD (10 Des 2026 - Commit `fba5058`, `f78f804`)
+- Mengubah pembagian hasil bersih investasi dari **60% Investor : 40% Pengelola** menjadi **50% Investor : 50% Pengelola**.
+- Mengatur default opsi ongkir di form **Tambah Transaksi** langsung ke **COD**.
+
+### 6. Penyederhanaan Stok Global, 2 Kamera + OCR & Banner Status Supabase (9 Des 2026 - Commit `1459986` - `b82cf22`)
+- **Stok Global (`71dab49`):** Menghapus pencatatan barcode per pasang dan menu **Stock Opname**; stok masuk dan penjualan menghitung total pasang secara global.
+- **2 Fitur Kamera + OCR (`d62c43c`, `adb534c`, `b82cf22`):** Menambahkan kamera **Bukti Transaksi** (dilengkapi OCR untuk membaca nominal otomatis ke kolom Total Harga Bayar) dan kamera **Foto Sepatu**, diposisikan tepat di bawah tanggal transaksi.
+- **Banner Status Supabase (`1459986`):** Menampilkan banner peringatan otomatis + tombol *Coba Lagi* apabila koneksi/proyek Supabase bermasalah atau perangkat sedang offline.
+
+---
+
+## 🕒 Log Pembaruan Sebelumnya (12 - 14 November 2026)
 
 ### 1. Peningkatan Batas Input Jumlah Pasang Belanja & Transaksi (14 Nov 2026 - Commit `dcfb35d`)
 - **Masalah:** Pada form halaman **Belanja** (`tambah-barang-masuk.js`), input *Jumlah Pasang* dibatasi maksimal `999` pasang (`max="999"` dan `Math.min(999, ...)`). Toko membutuhkan pencatatan belanja grosir/partai hingga ribuan pasang (contoh: 1.100 pasang). Selain itu, lebar kotak angka sebelumnya sempit (`w-10` = 40px) sehingga angka ribuan terpotong.
@@ -84,12 +117,15 @@ Dokumen acuan status dan riwayat pengembangan aplikasi **Kas Juara Sepatu (Lapor
 ## 📂 Struktur Modul Kunci
 | Berkas | Fungsi Utama |
 |---|---|
-| `src/pages/tambah-barang-masuk.js` | Form Belanja / Pasok Stok Sepatu (Qty ribuan, status Pre-Paid, scan barcode kamera). |
-| `src/pages/tambah-transaksi.js` | Form Transaksi Kas Masuk & Kas Keluar (Multi-item penjualan, Qty ribuan, kategori biaya). |
-| `src/pages/transaksi-list.js` | Buku Kas Harian (Filter, Verifikasi Mutasi, Fitur Cepat `+ Barang`, Pencarian Barcode). |
-| `src/pages/barang-masuk-list.js` | Daftar Stok & Belanja (Tarik Google Sheets, Stock Opname, Gabung Faktur). |
-| `src/pages/laporan.js` | Laporan Keuangan, Omset, Sisa Stok Realtime, dan Laporan HPP (Modal + Ongkir). |
-| `src/store/store.js` | State management tunggal, kalkulasi HPP (`getHppReports`), laporan stok real-time, sinkronisasi Supabase & Google Sheets. |
+| `src/pages/pin-login.js` | Layar Login 3 Role: **Admin/Atasan** (PIN 6 digit) & **Kasir** (Username + PIN + quick-pick chips). |
+| `src/pages/tambah-barang-masuk.js` | Form Belanja / Pasok Stok Sepatu Global (Qty ribuan, status Pre-Paid/Lunas/Tempo). |
+| `src/pages/tambah-transaksi.js` | Form Transaksi Kas Masuk & Kas Keluar (2 Kamera + OCR nominal, Sesi Live, default ongkir COD, multi-item). |
+| `src/pages/transaksi-list.js` | Buku Kas Harian (Sesi Live tak terbatas, `Tutup Sesi`, `Reset Sesi` Admin, kunci edit sesi lama Kasir, Verifikasi Mutasi, `+ Barang`). |
+| `src/pages/barang-masuk-list.js` | Daftar Stok Global & Belanja (Tarik Google Sheets, Gabung Faktur; nominal modal disembunyikan untuk Kasir). |
+| `src/pages/pengiriman.js` | Pelacakan Pengiriman (`Kemas → Kirim → Selesai / Hold`) & input nomor resi (Admin & Kasir). |
+| `src/pages/laporan.js` | Laporan Keuangan, Omset, Laporan Penjualan per Sesi Live, Sisa Stok Realtime, dan Laporan HPP (Modal + Ongkir). |
+| `src/pages/pengaturan.js` | Profil Toko, Saldo Awal, Manajemen PIN (Admin/Atasan/Kasir), Manajemen Akun Kasir, Google Sheets & Backup. |
+| `src/store/store.js` | State management tunggal, RBAC 3 role, sesi live & akun kasir, kalkulasi HPP, antrean offline + Smart Merge Supabase & Google Sheets. |
 | `src/services/googleSheets.js` | Service sinkronisasi 2 arah dengan Google Sheets API via Google Service Account JWT. |
 | `src/config/service-account.json` | Kunci otentikasi Google Cloud Service Account. |
 
@@ -111,4 +147,5 @@ git push origin main
 ```
 
 ---
-*Dokumen diperbarui terakhir: 14 November 2026*
+*Dokumen diperbarui terakhir: 12 Desember 2026*
+
