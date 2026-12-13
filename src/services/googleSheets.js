@@ -190,27 +190,13 @@ async function ensureSheetsExist(token, spreadsheetId, requiredSheetNames) {
   const missing = requiredSheetNames.filter((name) => !existingNames.includes(name));
   missing.forEach((title) => {
     const props = { title };
-    if (title === 'Dashboard') {
-      props.index = 0;
-    }
     requests.push({ addSheet: { properties: props } });
   });
 
-  // If Dashboard already exists but is not first, move it to index 0
-  const dashSheet = existingSheets.find((s) => s.properties?.title === 'Dashboard');
-  if (dashSheet && dashSheet.properties?.index !== 0) {
-    requests.push({
-      updateSheetProperties: {
-        properties: { sheetId: dashSheet.properties.sheetId, index: 0 },
-        fields: 'index'
-      }
-    });
-  }
-
-  // Automatically delete obsolete sheets ("Transaksi Kas" and "Hutang & Piutang") if still present
+  // Automatically delete obsolete sheets ("Dashboard", "Transaksi Kas", and "Hutang & Piutang") if still present
   const obsoleteSheets = existingSheets.filter((s) => {
     const title = (s.properties?.title || '').toLowerCase();
-    return title === 'transaksi kas' || title.includes('hutang') || title.includes('piutang');
+    return title === 'dashboard' || title === 'transaksi kas' || title.includes('hutang') || title.includes('piutang');
   });
 
   obsoleteSheets.forEach((s) => {
@@ -1241,7 +1227,7 @@ export async function syncAllToGoogleSheets(store, explicitSpreadsheetId = null)
 
     const token = await getAccessToken(store);
 
-    const sheetNames = ['Dashboard', 'Ringkasan Usaha', 'Kas Masuk', 'Kas Keluar', 'Barang Masuk (Belanja)', 'Pengiriman', 'Investasi & Bagi Hasil', 'Statistik Harian', 'Input Barang Baru'];
+    const sheetNames = ['Ringkasan Usaha', 'Kas Masuk', 'Kas Keluar', 'Barang Masuk (Belanja)', 'Pengiriman', 'Investasi & Bagi Hasil', 'Statistik Harian', 'Input Barang Baru'];
     const { locale = 'in_ID' } = (await ensureSheetsExist(token, spreadsheetId, sheetNames)) || {};
 
     // Tulis header template ke tab 'Input Barang Baru' jika header kosong/hilang
@@ -2483,7 +2469,6 @@ export async function syncAllToGoogleSheets(store, explicitSpreadsheetId = null)
       },
       body: JSON.stringify({
         ranges: [
-          "'Dashboard'!A1:Z500",
           "'Ringkasan Usaha'!A1:Z100",
           "'Kas Masuk'!A1:Z2000",
           "'Kas Keluar'!A1:Z2000",
@@ -2507,11 +2492,6 @@ export async function syncAllToGoogleSheets(store, explicitSpreadsheetId = null)
         body: JSON.stringify({
           valueInputOption: 'USER_ENTERED',
           data: [
-            {
-              range: "'Dashboard'!A1",
-              majorDimension: 'ROWS',
-              values: dashboardRows
-            },
             {
               range: "'Ringkasan Usaha'!A1",
               majorDimension: 'ROWS',
@@ -2556,9 +2536,6 @@ export async function syncAllToGoogleSheets(store, explicitSpreadsheetId = null)
       const err = await batchUpdateRes.json().catch(() => ({}));
       throw new Error(err.error?.message || `Gagal menulis data ke Google Sheets (${batchUpdateRes.status})`);
     }
-
-    // Step 3: Apply Executive Dashboard Theme, Data Validation & Embed Real Google Sheets Charts
-    await applyDashboardDesignAndCharts(token, spreadsheetId, dashboardMeta);
 
     // Update status sinkronisasi di store
     if (store.setGoogleSheetsLastSync) {
