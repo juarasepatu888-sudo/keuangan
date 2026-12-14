@@ -232,6 +232,272 @@ async function ensureSheetsExist(token, spreadsheetId, requiredSheetNames) {
   return { locale };
 }
 
+async function applyExecutiveLightDashboardFormatting(token, spreadsheetId, layout) {
+  try {
+    const metaRes = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}?fields=sheets.properties`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    if (!metaRes.ok) return;
+    const sheetData = await metaRes.json();
+    const dashSheet = sheetData.sheets?.find((s) => s.properties?.title === 'Dashboard');
+    if (!dashSheet || dashSheet.properties?.sheetId === undefined) return;
+    const sid = dashSheet.properties.sheetId;
+
+    const NAVY = { red: 0.118, green: 0.227, blue: 0.373 };
+    const PERIWINKLE = { red: 0.863, green: 0.902, blue: 0.969 };
+    const SOFT_SLATE = { red: 0.945, green: 0.961, blue: 0.976 };
+    const SOFT_GREEN = { red: 0.851, green: 0.918, blue: 0.827 };
+    const WHITE = { red: 1, green: 1, blue: 1 };
+    const DARK_TEXT = { red: 0.059, green: 0.090, blue: 0.165 };
+    const MUTED_TEXT = { red: 0.392, green: 0.455, blue: 0.545 };
+    const BORDER_GRAY = { red: 0.796, green: 0.835, blue: 0.882 };
+    const thinBorder = { style: 'SOLID', width: 1, color: BORDER_GRAY };
+
+    const requests = [
+      // Unmerge all old merges on Dashboard so layout stays clean
+      {
+        unmergeCells: {
+          range: { sheetId: sid, startRowIndex: 0, endRowIndex: Math.max(120, layout.totalRows + 10), startColumnIndex: 0, endColumnIndex: 12 }
+        }
+      },
+      // Clean white background + default Roboto 9pt dark text
+      {
+        repeatCell: {
+          range: { sheetId: sid, startRowIndex: 0, endRowIndex: Math.max(120, layout.totalRows + 10), startColumnIndex: 0, endColumnIndex: 12 },
+          cell: {
+            userEnteredFormat: {
+              backgroundColor: WHITE,
+              textFormat: { foregroundColor: DARK_TEXT, fontFamily: 'Roboto', fontSize: 9, bold: false },
+              verticalAlignment: 'MIDDLE',
+              borders: { top: { style: 'NONE' }, bottom: { style: 'NONE' }, left: { style: 'NONE' }, right: { style: 'NONE' } }
+            }
+          },
+          fields: 'userEnteredFormat(backgroundColor,textFormat,verticalAlignment,borders)'
+        }
+      },
+      // Freeze top 0 rows (full sheet view) and show clean gridlines
+      {
+        updateSheetProperties: {
+          properties: { sheetId: sid, gridProperties: { frozenRowCount: 0, hideGridlines: false } },
+          fields: 'gridProperties(frozenRowCount,hideGridlines)'
+        }
+      },
+      // Merge Title (B2:H2) & Subtitle (B3:H3)
+      { mergeCells: { range: { sheetId: sid, startRowIndex: 1, endRowIndex: 2, startColumnIndex: 1, endColumnIndex: 8 }, mergeType: 'MERGE_ALL' } },
+      { mergeCells: { range: { sheetId: sid, startRowIndex: 2, endRowIndex: 3, startColumnIndex: 1, endColumnIndex: 8 }, mergeType: 'MERGE_ALL' } },
+      {
+        repeatCell: {
+          range: { sheetId: sid, startRowIndex: 1, endRowIndex: 2, startColumnIndex: 1, endColumnIndex: 8 },
+          cell: {
+            userEnteredFormat: {
+              backgroundColor: PERIWINKLE,
+              horizontalAlignment: 'CENTER',
+              textFormat: { foregroundColor: NAVY, bold: true, fontSize: 13 }
+            }
+          },
+          fields: 'userEnteredFormat(backgroundColor,horizontalAlignment,textFormat)'
+        }
+      },
+      {
+        repeatCell: {
+          range: { sheetId: sid, startRowIndex: 2, endRowIndex: 3, startColumnIndex: 1, endColumnIndex: 8 },
+          cell: {
+            userEnteredFormat: {
+              backgroundColor: PERIWINKLE,
+              horizontalAlignment: 'CENTER',
+              textFormat: { foregroundColor: MUTED_TEXT, italic: true, fontSize: 9 }
+            }
+          },
+          fields: 'userEnteredFormat(backgroundColor,horizontalAlignment,textFormat)'
+        }
+      },
+      // KPI Header Row (B5:H5 -> row index 4)
+      {
+        repeatCell: {
+          range: { sheetId: sid, startRowIndex: 4, endRowIndex: 5, startColumnIndex: 1, endColumnIndex: 8 },
+          cell: {
+            userEnteredFormat: {
+              backgroundColor: NAVY,
+              horizontalAlignment: 'CENTER',
+              textFormat: { foregroundColor: WHITE, bold: true, fontSize: 8 }
+            }
+          },
+          fields: 'userEnteredFormat(backgroundColor,horizontalAlignment,textFormat)'
+        }
+      },
+      // KPI Value Row (B6:H6 -> row index 5)
+      {
+        repeatCell: {
+          range: { sheetId: sid, startRowIndex: 5, endRowIndex: 6, startColumnIndex: 1, endColumnIndex: 8 },
+          cell: {
+            userEnteredFormat: {
+              backgroundColor: WHITE,
+              horizontalAlignment: 'CENTER',
+              textFormat: { foregroundColor: DARK_TEXT, bold: true, fontSize: 11 }
+            }
+          },
+          fields: 'userEnteredFormat(backgroundColor,horizontalAlignment,textFormat)'
+        }
+      },
+      // KPI Subtitle Row (B7:H7 -> row index 6)
+      {
+        repeatCell: {
+          range: { sheetId: sid, startRowIndex: 6, endRowIndex: 7, startColumnIndex: 1, endColumnIndex: 8 },
+          cell: {
+            userEnteredFormat: {
+              backgroundColor: WHITE,
+              horizontalAlignment: 'CENTER',
+              textFormat: { foregroundColor: MUTED_TEXT, fontSize: 8 }
+            }
+          },
+          fields: 'userEnteredFormat(backgroundColor,horizontalAlignment,textFormat)'
+        }
+      },
+      // Currency format on KPI Rp cells (B6, C6, D6, E6, H6)
+      ...[1, 2, 3, 4, 7].map((colIdx) => ({
+        repeatCell: {
+          range: { sheetId: sid, startRowIndex: 5, endRowIndex: 6, startColumnIndex: colIdx, endColumnIndex: colIdx + 1 },
+          cell: { userEnteredFormat: { numberFormat: { type: 'CURRENCY', pattern: '"Rp"#,##0;("Rp"#,##0);"-"' } } },
+          fields: 'userEnteredFormat.numberFormat'
+        }
+      })),
+      // Integer format on KPI count cells (F6, G6)
+      {
+        repeatCell: {
+          range: { sheetId: sid, startRowIndex: 5, endRowIndex: 6, startColumnIndex: 5, endColumnIndex: 7 },
+          cell: { userEnteredFormat: { numberFormat: { type: 'NUMBER', pattern: '#,##0' } } },
+          fields: 'userEnteredFormat.numberFormat'
+        }
+      }
+    ];
+
+    // Individual card borders around each KPI card (B5:B7 .. H5:H7)
+    for (let c = 1; c < 8; c++) {
+      requests.push({
+        updateBorders: {
+          range: { sheetId: sid, startRowIndex: 4, endRowIndex: 7, startColumnIndex: c, endColumnIndex: c + 1 },
+          top: thinBorder, bottom: thinBorder, left: thinBorder, right: thinBorder
+        }
+      });
+    }
+
+    // Navy table headers (Left & Right blocks)
+    (layout.navyHeaders || []).forEach(({ row, startCol, endCol }) => {
+      requests.push({
+        repeatCell: {
+          range: { sheetId: sid, startRowIndex: row, endRowIndex: row + 1, startColumnIndex: startCol, endColumnIndex: endCol },
+          cell: {
+            userEnteredFormat: {
+              backgroundColor: NAVY,
+              textFormat: { foregroundColor: WHITE, bold: true, fontSize: 9 }
+            }
+          },
+          fields: 'userEnteredFormat(backgroundColor,textFormat)'
+        }
+      });
+    });
+
+    // Subheader rows (Soft Slate / Soft Green / Periwinkle)
+    (layout.shadedRows || []).forEach(({ row, startCol, endCol, tone, bold }) => {
+      const bg = tone === 'green' ? SOFT_GREEN : (tone === 'blue' ? PERIWINKLE : SOFT_SLATE);
+      requests.push({
+        repeatCell: {
+          range: { sheetId: sid, startRowIndex: row, endRowIndex: row + 1, startColumnIndex: startCol, endColumnIndex: endCol },
+          cell: {
+            userEnteredFormat: {
+              backgroundColor: bg,
+              textFormat: { foregroundColor: DARK_TEXT, bold: Boolean(bold), fontSize: 9 }
+            }
+          },
+          fields: 'userEnteredFormat(backgroundColor,textFormat)'
+        }
+      });
+    });
+
+    // Outer & inner borders for Left, Right, and Recent tables
+    (layout.tableBoxes || []).forEach(({ startRow, endRow, startCol, endCol }) => {
+      requests.push({
+        updateBorders: {
+          range: { sheetId: sid, startRowIndex: startRow, endRowIndex: endRow, startColumnIndex: startCol, endColumnIndex: endCol },
+          top: thinBorder, bottom: thinBorder, left: thinBorder, right: thinBorder,
+          innerHorizontal: { style: 'SOLID', width: 1, color: { red: 0.91, green: 0.93, blue: 0.96 } },
+          innerVertical: { style: 'SOLID', width: 1, color: { red: 0.91, green: 0.93, blue: 0.96 } }
+        }
+      });
+    });
+
+    // Currency formatting for Left Table col C (col 2), Right Table col F (col 5), and Recent Table col H (col 7)
+    if (layout.leftEndRow > 9) {
+      requests.push({
+        repeatCell: {
+          range: { sheetId: sid, startRowIndex: 9, endRowIndex: layout.leftEndRow, startColumnIndex: 2, endColumnIndex: 3 },
+          cell: { userEnteredFormat: { horizontalAlignment: 'RIGHT', numberFormat: { type: 'CURRENCY', pattern: '"Rp"#,##0;("Rp"#,##0);"-"' } } },
+          fields: 'userEnteredFormat(horizontalAlignment,numberFormat)'
+        }
+      });
+      requests.push({
+        repeatCell: {
+          range: { sheetId: sid, startRowIndex: 9, endRowIndex: layout.leftEndRow, startColumnIndex: 3, endColumnIndex: 4 },
+          cell: { userEnteredFormat: { horizontalAlignment: 'RIGHT' } },
+          fields: 'userEnteredFormat.horizontalAlignment'
+        }
+      });
+    }
+    if (layout.rightEndRow > 9) {
+      requests.push({
+        repeatCell: {
+          range: { sheetId: sid, startRowIndex: 9, endRowIndex: layout.rightEndRow, startColumnIndex: 5, endColumnIndex: 6 },
+          cell: { userEnteredFormat: { horizontalAlignment: 'RIGHT', numberFormat: { type: 'NUMBER', pattern: '#,##0' } } },
+          fields: 'userEnteredFormat(horizontalAlignment,numberFormat)'
+        }
+      });
+      if (layout.sesiHeaderRow !== undefined) {
+        requests.push({
+          repeatCell: {
+            range: { sheetId: sid, startRowIndex: layout.sesiHeaderRow + 1, endRowIndex: layout.rightEndRow, startColumnIndex: 5, endColumnIndex: 6 },
+            cell: { userEnteredFormat: { horizontalAlignment: 'RIGHT', numberFormat: { type: 'CURRENCY', pattern: '"Rp"#,##0;("Rp"#,##0);"-"' } } },
+            fields: 'userEnteredFormat(horizontalAlignment,numberFormat)'
+          }
+        });
+      }
+    }
+    if (layout.recentStartRow !== undefined && layout.totalRows > layout.recentStartRow + 1) {
+      requests.push({
+        repeatCell: {
+          range: { sheetId: sid, startRowIndex: layout.recentStartRow + 1, endRowIndex: layout.totalRows, startColumnIndex: 7, endColumnIndex: 8 },
+          cell: { userEnteredFormat: { horizontalAlignment: 'RIGHT', numberFormat: { type: 'CURRENCY', pattern: '"Rp"#,##0;("Rp"#,##0);"-"' } } },
+          fields: 'userEnteredFormat(horizontalAlignment,numberFormat)'
+        }
+      });
+    }
+
+    // Column widths (A margin + B..H executive widths)
+    const colWidths = [22, 230, 145, 130, 225, 140, 125, 145];
+    colWidths.forEach((px, idx) => {
+      requests.push({
+        updateDimensionProperties: {
+          range: { sheetId: sid, dimension: 'COLUMNS', startIndex: idx, endIndex: idx + 1 },
+          properties: { pixelSize: px },
+          fields: 'pixelSize'
+        }
+      });
+    });
+
+    // Row heights for title & KPI cards
+    requests.push({ updateDimensionProperties: { range: { sheetId: sid, dimension: 'ROWS', startIndex: 1, endIndex: 2 }, properties: { pixelSize: 32 }, fields: 'pixelSize' } });
+    requests.push({ updateDimensionProperties: { range: { sheetId: sid, dimension: 'ROWS', startIndex: 4, endIndex: 5 }, properties: { pixelSize: 26 }, fields: 'pixelSize' } });
+    requests.push({ updateDimensionProperties: { range: { sheetId: sid, dimension: 'ROWS', startIndex: 5, endIndex: 6 }, properties: { pixelSize: 32 }, fields: 'pixelSize' } });
+
+    await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}:batchUpdate`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ requests })
+    });
+  } catch (err) {
+    console.warn('[GoogleSheets] Executive light dashboard formatting notice:', err.message);
+  }
+}
+
 /**
  * Applies premium Dark Modern Card dashboard styling with merged KPI cards,
  * proper row heights, full dark background, and embeds 4 Google Sheets charts.
@@ -1937,68 +2203,143 @@ export async function syncAllToGoogleSheets(store, explicitSpreadsheetId = null)
     };
 
     const totalInvestorDana = (investors || []).reduce((sum, inv) => sum + (Number(inv.totalAmount) || 0), 0);
+    const totalBiayaOps = trxKeluarList.reduce((sum, t) => {
+      const cat = (t.category || '').toUpperCase();
+      const isBelanja = cat === 'BIAYA BELANJA SEPATU' || cat === 'BELANJA BARANG' || cat === 'BELANJA' || cat.includes('BELANJA');
+      return isBelanja ? sum : sum + (Number(t.amount) || 0);
+    }, 0);
     const liveReportToday = store.getLiveSessionReport ? store.getLiveSessionReport(todayStr) : null;
+    const todaySessionsCount = liveReportToday ? (liveReportToday.sessionNames || []).filter((s) => (liveReportToday.sessions[s]?.countTrx || 0) > 0).length : 0;
 
-    const simpleDashboardRows = [
-      ['KAS JUARA SEPATU — LAPORAN RINGKAS', '', shop.name || 'Kas Juara', '', `Sinkron: ${nowStr}`],
-      ['', '', '', '', ''],
-      ['[1] RINGKASAN KEUANGAN & ARUS KAS', 'NOMINAL (RP)', 'KETERANGAN', '', ''],
-      ['Saldo Kas Awal Toko', totalModalAwal, 'Rek Tampungan + Bank', '', ''],
-      ['Total Kas Masuk (Semua)', totalMasuk, `${trxMasukList.length} Transaksi`, '', ''],
-      ['Total Kas Keluar (Semua)', totalKeluar, `${trxKeluarList.length} Transaksi`, '', ''],
-      ['Surplus / Defisit (Masuk - Keluar)', totalMasuk - totalKeluar, 'Arus Kas Bersih', '', ''],
-      ['Saldo Kas Saat Ini', currentBalance, 'Modal Awal + Masuk - Keluar', '', ''],
-      ['Omzet Penjualan Sepatu', totalOmsetSepatu, `${totalPasangLaku} Pasang (${countTrxSepatu} Nota)`, '', ''],
-      ['Total Belanja Stok (Suplier)', totalBelanjaBiaya, `${supplies.length} Faktur (${totalPasangMasuk} Pasang)`, '', ''],
-      ['Total Dana Investor Masuk', totalInvestorDana, `${(investors || []).length} Pemodal`, '', ''],
-      ['', '', '', '', ''],
-      ['[2] RINGKASAN STOK SEPATU (REAL-TIME)', 'JUMLAH (PASANG)', 'KETERANGAN', '', ''],
-      ['Total Sepatu Masuk', totalMasukSemua, 'Total pengadaan tercatat', '', ''],
-      ['Total Sepatu Terjual', totalTerjualAktual, `Terjual (${pctTerjual})`, '', ''],
-      ['Sisa Stok Saat Ini', totalSisaAktual, `Belum terjual (${pctSisa})`, '', ''],
-      ['Nilai Modal Stok Tersisa (Rp)', Number(stockSummary.totalNilaiAsetModal) || 0, 'Estimasi aset tertahan di stok', '', ''],
-      ['', '', '', '', ''],
-      [`[3] PENJUALAN PER SESI LIVE (${todayStr})`, 'OMZET (RP)', 'PASANG LAKU', 'JUMLAH NOTA', 'STATUS'],
-    ];
+    // Build Executive Light Dashboard 2D Grid (Cols A..H -> indices 0..7)
+    const emptyRow = () => ['', '', '', '', '', '', '', ''];
+    const grid = [];
+    const shadedRows = [];
+    const navyHeaders = [];
+    const tableBoxes = [];
 
-    if (liveReportToday && Array.isArray(liveReportToday.sessionNames)) {
+    grid.push(emptyRow()); // Row 0 (1)
+    grid.push(['', `${(shop.name || 'JUARA SEPATU').toUpperCase()} — EXECUTIVE DASHBOARD BISNIS & LABA RUGI`, '', '', '', '', '', '']); // Row 1 (2)
+    grid.push(['', `Ringkasan Kinerja Penjualan Live Streaming, Stok & Analisa Arus Kas • Sinkron: ${nowStr}`, '', '', '', '', '', '']); // Row 2 (3)
+    grid.push(emptyRow()); // Row 3 (4)
+
+    // KPI Cards Rows 4, 5, 6 (Sheets rows 5, 6, 7)
+    grid.push(['', 'TOTAL PENJUALAN', 'TOTAL BELANJA / MODAL', 'BIAYA OPERASIONAL', 'SURPLUS / ARUS KAS', 'SEPATU TERJUAL', 'TOTAL TRANSAKSI', 'RATA-RATA HARGA / PSG']);
+    grid.push(['', totalOmsetSepatu, totalBelanjaBiaya, totalBiayaOps, totalMasuk - totalKeluar, totalPasangLaku, countTrxSepatu, avgHargaJual]);
+    grid.push([
+      '',
+      `${todaySessionsCount} Sesi Live Hari Ini`,
+      `Total ${totalPasangMasuk} Psg Masuk`,
+      'Non-Belanja & Ops',
+      (totalMasuk - totalKeluar) >= 0 ? 'Arus Kas Positif' : 'Arus Kas Defisit',
+      `${pctTerjual} dari ${totalMasukSemua} Psg`,
+      `Avg ${countTrxSepatu > 0 ? Math.round(totalOmsetSepatu / countTrxSepatu).toLocaleString('id-ID') : 0}/Nota`,
+      `Omzet / ${totalPasangLaku || 0} Psg`
+    ]);
+    grid.push(emptyRow()); // Row 7 (8)
+
+    // Side-by-side Tables starting at Row 8 (Sheets row 9)
+    const tableStartRow = grid.length;
+    const leftRows = [];
+    leftRows.push(['LAPORAN ARUS KAS & LABA RUGI', 'JUMLAH (RP)', '% OMZET']);
+    leftRows.push(['Pendapatan & Kas Masuk', '', '']);
+    const leftIncomeSub = tableStartRow + leftRows.length - 1;
+    shadedRows.push({ row: leftIncomeSub, startCol: 1, endCol: 4, tone: 'slate', bold: true });
+    leftRows.push(['Penjualan Sepatu (Kas Masuk)', totalOmsetSepatu, '100,0%']);
+    leftRows.push(['Dana Investor Masuk', totalInvestorDana, totalOmsetSepatu > 0 ? `${((totalInvestorDana / totalOmsetSepatu) * 100).toFixed(1)}%` : '-']);
+    leftRows.push(['Total Kas Masuk', totalMasuk, totalOmsetSepatu > 0 ? `${((totalMasuk / totalOmsetSepatu) * 100).toFixed(1)}%` : '-']);
+    shadedRows.push({ row: tableStartRow + leftRows.length - 1, startCol: 1, endCol: 4, tone: 'slate', bold: true });
+
+    leftRows.push(['Pengeluaran & Modal (Kas Keluar)', '', '']);
+    shadedRows.push({ row: tableStartRow + leftRows.length - 1, startCol: 1, endCol: 4, tone: 'green', bold: true });
+    sortedCategories.forEach((c) => {
+      leftRows.push([c.name, c.total, c.pct]);
+    });
+    leftRows.push(['Total Kas Keluar', totalKeluar, totalOmsetSepatu > 0 ? `${((totalKeluar / totalOmsetSepatu) * 100).toFixed(1)}%` : '-']);
+    shadedRows.push({ row: tableStartRow + leftRows.length - 1, startCol: 1, endCol: 4, tone: 'slate', bold: true });
+    leftRows.push(['Surplus / Defisit Kas Bersih', totalMasuk - totalKeluar, totalOmsetSepatu > 0 ? `${(((totalMasuk - totalKeluar) / totalOmsetSepatu) * 100).toFixed(1)}%` : '-']);
+    shadedRows.push({ row: tableStartRow + leftRows.length - 1, startCol: 1, endCol: 4, tone: 'blue', bold: true });
+
+    const rightRows = [];
+    rightRows.push(['RINGKASAN STOK & MODAL', 'NILAI / JUMLAH', 'SATUAN / KET', '% PORSI']);
+    rightRows.push(['Saldo Kas Awal Toko', totalModalAwal, 'Rek + Bank', '-']);
+    rightRows.push(['Saldo Kas Saat Ini', currentBalance, 'Saldo Akhir', '-']);
+    rightRows.push(['Total Sepatu Masuk', totalMasukSemua, 'Pasang', '100,0%']);
+    rightRows.push(['Total Sepatu Terjual', totalTerjualAktual, 'Pasang', pctTerjual]);
+    rightRows.push(['Sisa Stok Tersedia', totalSisaAktual, 'Pasang', pctSisa]);
+    rightRows.push(['Nilai Modal Stok Tersisa', Number(stockSummary.totalNilaiAsetModal) || 0, 'Aset Tertahan', '-']);
+    const stockBoxEnd = tableStartRow + rightRows.length;
+
+    rightRows.push(['', '', '', '']);
+    const sesiHeaderRow = tableStartRow + rightRows.length;
+    rightRows.push([`PENJUALAN PER SESI LIVE (${todayStr})`, 'OMZET (RP)', 'PASANG LAKU', 'NOTA / STATUS']);
+    navyHeaders.push({ row: sesiHeaderRow, startCol: 4, endCol: 8 });
+    if (liveReportToday && Array.isArray(liveReportToday.sessionNames) && liveReportToday.sessionNames.length > 0) {
       liveReportToday.sessionNames.forEach((sesiName) => {
         const sData = liveReportToday.sessions[sesiName] || { countTrx: 0, totalOmzet: 0, totalPasang: 0 };
         const isClosed = store.isLiveSessionClosed ? store.isLiveSessionClosed(sesiName) : false;
-        simpleDashboardRows.push([
-          sesiName,
-          sData.totalOmzet,
-          `${sData.totalPasang} Pasang`,
-          `${sData.countTrx} Nota`,
-          isClosed ? 'Ditutup' : (store.getActiveLiveSession && store.getActiveLiveSession() === sesiName ? 'Aktif' : '-')
-        ]);
+        const statusStr = isClosed ? 'Ditutup' : (store.getActiveLiveSession && store.getActiveLiveSession() === sesiName ? 'Aktif' : '-');
+        rightRows.push([sesiName, sData.totalOmzet, `${sData.totalPasang} Psg`, `${sData.countTrx} Nota • ${statusStr}`]);
       });
     } else {
-      simpleDashboardRows.push(['Belum ada sesi hari ini', 0, '0 Pasang', '0 Nota', '-']);
+      rightRows.push(['Belum ada sesi hari ini', 0, '0 Psg', '0 Nota']);
+    }
+    const sesiBoxEnd = tableStartRow + rightRows.length;
+
+    navyHeaders.push({ row: tableStartRow, startCol: 1, endCol: 4 });
+    navyHeaders.push({ row: tableStartRow, startCol: 4, endCol: 8 });
+
+    const sideMax = Math.max(leftRows.length, rightRows.length);
+    for (let i = 0; i < sideMax; i++) {
+      const l = leftRows[i] || ['', '', ''];
+      const r = rightRows[i] || ['', '', '', ''];
+      grid.push(['', l[0], l[1], l[2], r[0], r[1], r[2], r[3]]);
     }
 
-    simpleDashboardRows.push(['', '', '', '', '']);
-    simpleDashboardRows.push(['[4] PENGELUARAN PER KATEGORI', 'TOTAL BIAYA (RP)', 'TRANSAKSI', 'PERSENTASE', '']);
-    sortedCategories.forEach((c) => {
-      simpleDashboardRows.push([c.name, c.total, `${c.count} Trx`, c.pct, '']);
-    });
+    const leftEndRow = tableStartRow + leftRows.length;
+    const rightEndRow = tableStartRow + rightRows.length;
+    tableBoxes.push({ startRow: tableStartRow, endRow: leftEndRow, startCol: 1, endCol: 4 });
+    tableBoxes.push({ startRow: tableStartRow, endRow: stockBoxEnd, startCol: 4, endCol: 8 });
+    tableBoxes.push({ startRow: sesiHeaderRow, endRow: sesiBoxEnd, startCol: 4, endCol: 8 });
 
-    simpleDashboardRows.push(['', '', '', '', '']);
-    simpleDashboardRows.push(['[5] 10 TRANSAKSI TERAKHIR', 'TIPE', 'KETERANGAN / PEMBELI', 'SESI / KATEGORI', 'NOMINAL (RP)']);
+    // Full-width Recent 10 Transactions Table
+    grid.push(emptyRow());
+    const recentStartRow = grid.length;
+    grid.push(['', '10 TRANSAKSI TERAKHIR', 'TANGGAL', 'TIPE', 'SESI / KATEGORI', 'PEMBELI / KETERANGAN', 'METODE', 'NOMINAL (RP)']);
+    navyHeaders.push({ row: recentStartRow, startCol: 1, endCol: 8 });
     const recentTrxs = (transactions || []).slice(0, 10);
     if (recentTrxs.length === 0) {
-      simpleDashboardRows.push(['-', '-', 'Belum ada transaksi', '-', 0]);
+      grid.push(['', '-', '-', '-', '-', 'Belum ada transaksi', '-', 0]);
     } else {
-      recentTrxs.forEach((t) => {
-        simpleDashboardRows.push([
+      recentTrxs.forEach((t, idx) => {
+        grid.push([
+          '',
+          t.nota || t.id || `#${idx + 1}`,
           t.date || '-',
           t.type === 'masuk' ? 'MASUK' : 'KELUAR',
-          t.title || t.buyer || '-',
           t.liveSession || t.category || '-',
+          t.title || t.buyer || '-',
+          t.paymentMethod || 'Tunai',
           Number(t.amount) || 0
         ]);
+        if (idx % 2 === 1) {
+          shadedRows.push({ row: grid.length - 1, startCol: 1, endCol: 8, tone: 'slate', bold: false });
+        }
       });
     }
+    tableBoxes.push({ startRow: recentStartRow, endRow: grid.length, startCol: 1, endCol: 8 });
+
+    const simpleDashboardRows = grid;
+    const dashboardLayoutMeta = {
+      totalRows: grid.length,
+      leftEndRow,
+      rightEndRow,
+      sesiHeaderRow,
+      recentStartRow,
+      navyHeaders,
+      shadedRows,
+      tableBoxes
+    };
 
     // 1. Data Sheet: Ringkasan Usaha
     const summaryRows = [
@@ -2621,67 +2962,8 @@ export async function syncAllToGoogleSheets(store, explicitSpreadsheetId = null)
       throw new Error(err.error?.message || `Gagal menulis data ke Google Sheets (${batchUpdateRes.status})`);
     }
 
-    // Step 3: Rapikan lebar kolom & format angka sederhana untuk tab Dashboard
-    try {
-      const metaRes2 = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}?fields=sheets.properties`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      if (metaRes2.ok) {
-        const meta2 = await metaRes2.json();
-        const dash = (meta2.sheets || []).find((s) => s.properties?.title === 'Dashboard');
-        if (dash && dash.properties?.sheetId !== undefined) {
-          const sid = dash.properties.sheetId;
-          const fmtReqs = [
-            {
-              updateSheetProperties: {
-                properties: { sheetId: sid, gridProperties: { frozenRowCount: 1 } },
-                fields: 'gridProperties.frozenRowCount'
-              }
-            },
-            {
-              repeatCell: {
-                range: { sheetId: sid, startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: 5 },
-                cell: {
-                  userEnteredFormat: {
-                    backgroundColor: { red: 0.06, green: 0.25, blue: 0.18 },
-                    textFormat: { foregroundColor: { red: 1, green: 1, blue: 1 }, bold: true, fontSize: 11 }
-                  }
-                },
-                fields: 'userEnteredFormat(backgroundColor,textFormat)'
-              }
-            },
-            {
-              repeatCell: {
-                range: { sheetId: sid, startRowIndex: 1, endRowIndex: simpleDashboardRows.length, startColumnIndex: 1, endColumnIndex: 2 },
-                cell: { userEnteredFormat: { numberFormat: { type: 'NUMBER', pattern: '#,##0' } } },
-                fields: 'userEnteredFormat.numberFormat'
-              }
-            },
-            {
-              repeatCell: {
-                range: { sheetId: sid, startRowIndex: 1, endRowIndex: simpleDashboardRows.length, startColumnIndex: 4, endColumnIndex: 5 },
-                cell: { userEnteredFormat: { numberFormat: { type: 'NUMBER', pattern: '#,##0' } } },
-                fields: 'userEnteredFormat.numberFormat'
-              }
-            },
-            ...[240, 145, 220, 150, 145].map((px, idx) => ({
-              updateDimensionProperties: {
-                range: { sheetId: sid, dimension: 'COLUMNS', startIndex: idx, endIndex: idx + 1 },
-                properties: { pixelSize: px },
-                fields: 'pixelSize'
-              }
-            }))
-          ];
-          await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}:batchUpdate`, {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ requests: fmtReqs })
-          });
-        }
-      }
-    } catch (fmtErr) {
-      console.warn('[GoogleSheets] Simple dashboard formatting notice:', fmtErr.message);
-    }
+    // Step 3: Terapkan desain Executive Light Dashboard (sesuai referensi)
+    await applyExecutiveLightDashboardFormatting(token, spreadsheetId, dashboardLayoutMeta);
 
     // Update status sinkronisasi di store
     if (store.setGoogleSheetsLastSync) {
