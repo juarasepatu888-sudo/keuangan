@@ -190,13 +190,27 @@ async function ensureSheetsExist(token, spreadsheetId, requiredSheetNames) {
   const missing = requiredSheetNames.filter((name) => !existingNames.includes(name));
   missing.forEach((title) => {
     const props = { title };
+    if (title === 'Dashboard') {
+      props.index = 0;
+    }
     requests.push({ addSheet: { properties: props } });
   });
 
-  // Automatically delete obsolete sheets ("Dashboard", "Transaksi Kas", and "Hutang & Piutang") if still present
+  // If Dashboard already exists but is not first, move it to index 0
+  const dashSheet = existingSheets.find((s) => s.properties?.title === 'Dashboard');
+  if (dashSheet && dashSheet.properties?.index !== 0) {
+    requests.push({
+      updateSheetProperties: {
+        properties: { sheetId: dashSheet.properties.sheetId, index: 0 },
+        fields: 'index'
+      }
+    });
+  }
+
+  // Automatically delete obsolete sheets ("Transaksi Kas" and "Hutang & Piutang") if still present
   const obsoleteSheets = existingSheets.filter((s) => {
     const title = (s.properties?.title || '').toLowerCase();
-    return title === 'dashboard' || title === 'transaksi kas' || title.includes('hutang') || title.includes('piutang');
+    return title === 'transaksi kas' || title.includes('hutang') || title.includes('piutang');
   });
 
   obsoleteSheets.forEach((s) => {
@@ -1227,7 +1241,7 @@ export async function syncAllToGoogleSheets(store, explicitSpreadsheetId = null)
 
     const token = await getAccessToken(store);
 
-    const sheetNames = ['Ringkasan Usaha', 'Kas Masuk', 'Kas Keluar', 'Barang Masuk (Belanja)', 'Pengiriman', 'Investasi & Bagi Hasil', 'Statistik Harian', 'Input Barang Baru'];
+    const sheetNames = ['Dashboard', 'Ringkasan Usaha', 'Kas Masuk', 'Kas Keluar', 'Barang Masuk (Belanja)', 'Pengiriman', 'Investasi & Bagi Hasil', 'Statistik Harian', 'Input Barang Baru'];
     const { locale = 'in_ID' } = (await ensureSheetsExist(token, spreadsheetId, sheetNames)) || {};
 
     // Tulis header template ke tab 'Input Barang Baru' jika header kosong/hilang
@@ -1922,6 +1936,70 @@ export async function syncAllToGoogleSheets(store, explicitSpreadsheetId = null)
       statistikHarianRowCount: Math.max(1, dailyDates.length)
     };
 
+    const totalInvestorDana = (investors || []).reduce((sum, inv) => sum + (Number(inv.totalAmount) || 0), 0);
+    const liveReportToday = store.getLiveSessionReport ? store.getLiveSessionReport(todayStr) : null;
+
+    const simpleDashboardRows = [
+      ['KAS JUARA SEPATU — LAPORAN RINGKAS', '', shop.name || 'Kas Juara', '', `Sinkron: ${nowStr}`],
+      ['', '', '', '', ''],
+      ['[1] RINGKASAN KEUANGAN & ARUS KAS', 'NOMINAL (RP)', 'KETERANGAN', '', ''],
+      ['Saldo Kas Awal Toko', totalModalAwal, 'Rek Tampungan + Bank', '', ''],
+      ['Total Kas Masuk (Semua)', totalMasuk, `${trxMasukList.length} Transaksi`, '', ''],
+      ['Total Kas Keluar (Semua)', totalKeluar, `${trxKeluarList.length} Transaksi`, '', ''],
+      ['Surplus / Defisit (Masuk - Keluar)', totalMasuk - totalKeluar, 'Arus Kas Bersih', '', ''],
+      ['Saldo Kas Saat Ini', currentBalance, 'Modal Awal + Masuk - Keluar', '', ''],
+      ['Omzet Penjualan Sepatu', totalOmsetSepatu, `${totalPasangLaku} Pasang (${countTrxSepatu} Nota)`, '', ''],
+      ['Total Belanja Stok (Suplier)', totalBelanjaBiaya, `${supplies.length} Faktur (${totalPasangMasuk} Pasang)`, '', ''],
+      ['Total Dana Investor Masuk', totalInvestorDana, `${(investors || []).length} Pemodal`, '', ''],
+      ['', '', '', '', ''],
+      ['[2] RINGKASAN STOK SEPATU (REAL-TIME)', 'JUMLAH (PASANG)', 'KETERANGAN', '', ''],
+      ['Total Sepatu Masuk', totalMasukSemua, 'Total pengadaan tercatat', '', ''],
+      ['Total Sepatu Terjual', totalTerjualAktual, `Terjual (${pctTerjual})`, '', ''],
+      ['Sisa Stok Saat Ini', totalSisaAktual, `Belum terjual (${pctSisa})`, '', ''],
+      ['Nilai Modal Stok Tersisa (Rp)', Number(stockSummary.totalNilaiAsetModal) || 0, 'Estimasi aset tertahan di stok', '', ''],
+      ['', '', '', '', ''],
+      [`[3] PENJUALAN PER SESI LIVE (${todayStr})`, 'OMZET (RP)', 'PASANG LAKU', 'JUMLAH NOTA', 'STATUS'],
+    ];
+
+    if (liveReportToday && Array.isArray(liveReportToday.sessionNames)) {
+      liveReportToday.sessionNames.forEach((sesiName) => {
+        const sData = liveReportToday.sessions[sesiName] || { countTrx: 0, totalOmzet: 0, totalPasang: 0 };
+        const isClosed = store.isLiveSessionClosed ? store.isLiveSessionClosed(sesiName) : false;
+        simpleDashboardRows.push([
+          sesiName,
+          sData.totalOmzet,
+          `${sData.totalPasang} Pasang`,
+          `${sData.countTrx} Nota`,
+          isClosed ? 'Ditutup' : (store.getActiveLiveSession && store.getActiveLiveSession() === sesiName ? 'Aktif' : '-')
+        ]);
+      });
+    } else {
+      simpleDashboardRows.push(['Belum ada sesi hari ini', 0, '0 Pasang', '0 Nota', '-']);
+    }
+
+    simpleDashboardRows.push(['', '', '', '', '']);
+    simpleDashboardRows.push(['[4] PENGELUARAN PER KATEGORI', 'TOTAL BIAYA (RP)', 'TRANSAKSI', 'PERSENTASE', '']);
+    sortedCategories.forEach((c) => {
+      simpleDashboardRows.push([c.name, c.total, `${c.count} Trx`, c.pct, '']);
+    });
+
+    simpleDashboardRows.push(['', '', '', '', '']);
+    simpleDashboardRows.push(['[5] 10 TRANSAKSI TERAKHIR', 'TIPE', 'KETERANGAN / PEMBELI', 'SESI / KATEGORI', 'NOMINAL (RP)']);
+    const recentTrxs = (transactions || []).slice(0, 10);
+    if (recentTrxs.length === 0) {
+      simpleDashboardRows.push(['-', '-', 'Belum ada transaksi', '-', 0]);
+    } else {
+      recentTrxs.forEach((t) => {
+        simpleDashboardRows.push([
+          t.date || '-',
+          t.type === 'masuk' ? 'MASUK' : 'KELUAR',
+          t.title || t.buyer || '-',
+          t.liveSession || t.category || '-',
+          Number(t.amount) || 0
+        ]);
+      });
+    }
+
     // 1. Data Sheet: Ringkasan Usaha
     const summaryRows = [
       ['RINGKASAN BUKU KAS & USAHA', shop.name || 'Kas Juara'],
@@ -2469,6 +2547,7 @@ export async function syncAllToGoogleSheets(store, explicitSpreadsheetId = null)
       },
       body: JSON.stringify({
         ranges: [
+          "'Dashboard'!A1:Z200",
           "'Ringkasan Usaha'!A1:Z100",
           "'Kas Masuk'!A1:Z2000",
           "'Kas Keluar'!A1:Z2000",
@@ -2492,6 +2571,11 @@ export async function syncAllToGoogleSheets(store, explicitSpreadsheetId = null)
         body: JSON.stringify({
           valueInputOption: 'USER_ENTERED',
           data: [
+            {
+              range: "'Dashboard'!A1",
+              majorDimension: 'ROWS',
+              values: simpleDashboardRows
+            },
             {
               range: "'Ringkasan Usaha'!A1",
               majorDimension: 'ROWS',
@@ -2535,6 +2619,68 @@ export async function syncAllToGoogleSheets(store, explicitSpreadsheetId = null)
     if (!batchUpdateRes.ok) {
       const err = await batchUpdateRes.json().catch(() => ({}));
       throw new Error(err.error?.message || `Gagal menulis data ke Google Sheets (${batchUpdateRes.status})`);
+    }
+
+    // Step 3: Rapikan lebar kolom & format angka sederhana untuk tab Dashboard
+    try {
+      const metaRes2 = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}?fields=sheets.properties`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (metaRes2.ok) {
+        const meta2 = await metaRes2.json();
+        const dash = (meta2.sheets || []).find((s) => s.properties?.title === 'Dashboard');
+        if (dash && dash.properties?.sheetId !== undefined) {
+          const sid = dash.properties.sheetId;
+          const fmtReqs = [
+            {
+              updateSheetProperties: {
+                properties: { sheetId: sid, gridProperties: { frozenRowCount: 1 } },
+                fields: 'gridProperties.frozenRowCount'
+              }
+            },
+            {
+              repeatCell: {
+                range: { sheetId: sid, startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: 5 },
+                cell: {
+                  userEnteredFormat: {
+                    backgroundColor: { red: 0.06, green: 0.25, blue: 0.18 },
+                    textFormat: { foregroundColor: { red: 1, green: 1, blue: 1 }, bold: true, fontSize: 11 }
+                  }
+                },
+                fields: 'userEnteredFormat(backgroundColor,textFormat)'
+              }
+            },
+            {
+              repeatCell: {
+                range: { sheetId: sid, startRowIndex: 1, endRowIndex: simpleDashboardRows.length, startColumnIndex: 1, endColumnIndex: 2 },
+                cell: { userEnteredFormat: { numberFormat: { type: 'NUMBER', pattern: '#,##0' } } },
+                fields: 'userEnteredFormat.numberFormat'
+              }
+            },
+            {
+              repeatCell: {
+                range: { sheetId: sid, startRowIndex: 1, endRowIndex: simpleDashboardRows.length, startColumnIndex: 4, endColumnIndex: 5 },
+                cell: { userEnteredFormat: { numberFormat: { type: 'NUMBER', pattern: '#,##0' } } },
+                fields: 'userEnteredFormat.numberFormat'
+              }
+            },
+            ...[240, 145, 220, 150, 145].map((px, idx) => ({
+              updateDimensionProperties: {
+                range: { sheetId: sid, dimension: 'COLUMNS', startIndex: idx, endIndex: idx + 1 },
+                properties: { pixelSize: px },
+                fields: 'pixelSize'
+              }
+            }))
+          ];
+          await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}:batchUpdate`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ requests: fmtReqs })
+          });
+        }
+      }
+    } catch (fmtErr) {
+      console.warn('[GoogleSheets] Simple dashboard formatting notice:', fmtErr.message);
     }
 
     // Update status sinkronisasi di store
